@@ -151,6 +151,6 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
     - Neste PC (SwiftShader, sem GPU), dois navegadores lutando chegam a ficar 6 a 11 s sem desenhar. Por isso os testes de golpe por classe rodam com `COOP3D_STALE=60000`, e a troca de dono é testada à parte.
     - Uma bateria em sequência logo depois de religar o servidor falhou: os acertos não chegaram e uma criatura nova sumiu. A causa não foi isolada. Rodados de novo, cada um sozinho, e num rastreio passo a passo, passaram.
   - **Limites:**
-    - falta testar no site, depois do deploy manual do Render;
     - missões continuam individuais.
+  - **No site (29/11, Render em 29e28c0):** regras do relé 11/11; parte 1 com dois navegadores no Vercel 22/22.
   - **Aprovação humana:** pendente.
