@@ -172,3 +172,9 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
     - regressão de equipamento;
     - build.
   - **Aprovação humana:** pendente.
+- 29/11, correção: os pés sumiam com a roupa de Tripulação (relato do usuário).
+  - `outfitfleet0` acaba no tornozelo e não tem sapato.
+  - O `updateCover` usa a máscara de `outfitbasic0`, que esconde o pé.
+  - `outfit.ts` (`specOf`): a Tripulação ganha as botas da classe enquanto não houver botas vestidas.
+  - **QA técnico:** ponto mais baixo medido antes (roupa a 0,13 m, sem pé) e depois (botas a −0,04 m, igual ao Básico); fotos de lado, de frente e correndo; build.
+  - **Aprovação humana:** pendente.

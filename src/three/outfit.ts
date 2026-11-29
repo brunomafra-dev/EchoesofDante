@@ -160,6 +160,8 @@ function armour(plate:string,trim:string,spec:Spec,finish:Finish='plate'):Wrap[]
 function specOf(outfit:string,worn:Armour={}):Spec{
  const sp:Spec={};const lv=outfit==='basic'||outfit==='reinforced'?outfit as Level:null;
  for(const p of PARTS)if(!worn[p]&&lv)sp[p]={level:lv};
+ // the crew suit has no shoes of its own and hides the feet like the others do: it wears the class boots
+ if(outfit==='fleet'&&!worn.boots)sp.boots={level:'basic'};
  return sp;
 }
 export function classKit(weapon:string,outfit:string,worn:Armour={}):Wrap[]{
