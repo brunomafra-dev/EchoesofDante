@@ -23,7 +23,7 @@ export const CLASSES:Record<ClassId,Kit>={
   primary:{kind:'melee',dmg:30,range:3,arc:2.5},
   dash:{name:'Esquiva do vazio',speed:13,dur:.32,cd:.85},
   lunge:{range:9,speed:20,cd:2.2},guard:.25,leech:.06,
-  skill:{name:'Carga cinética',cost:0,cd:3.2,hint:'segure e solte'}},
+  skill:{name:'Carga cinética',cost:0,cd:3.2,hint:'redemoinho de lâminas na hora'}},
  hunter:{name:'Caçador estelar',role:'DISTÂNCIA · PRECISÃO',fantasy:'Controle a distância. Encontre sua janela de disparo.',kit:'Rifle de pulso · Passo de fase · Feixe perfurante',weapon:'carbine',
   hp:105,speed:4.7,resource:'Foco',resColor:'#6fe4ff',regen:7,
   idle:'Pistol_Idle_Loop',attacks:['Pistol_Shoot'],atkSpeed:1.9,impact:.18,

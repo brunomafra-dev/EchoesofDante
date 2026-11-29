@@ -170,9 +170,11 @@ function updateTexts(dt:number){
 function faceTo(p:T.Vector3){heading=Math.atan2(p.x-pos.x,p.z-pos.z);}
 function damage(d:number,from:T.Vector3){
   d*=1-(kit().guard??0);if(now()<shieldUntil)d*=.6;d*=1-gstats.resistance;
-  hp=Math.max(0,hp-d);scan=null;sfx('hurt');popText(pos.clone().setY(2.2),String(Math.round(d)),'#ff6a5a');stunUntil=now()+.28;atkUntil=0;atkPending=null;chargeStart=0;chargeFx(false);
-  const dir=pos.clone().sub(from).setY(0).normalize();pos.addScaledVector(dir,.35);
-  if(hp<=0){dead=true;hero.play('Death01',{once:true,fade:.1});document.body.classList.add('dead');}else hero.play('Hit_Chest',{once:true,fade:.06});
+  hp=Math.max(0,hp-d);scan=null;sfx('hurt');popText(pos.clone().setY(2.2),String(Math.round(d)),'#ff6a5a');
+  // the warrior's whirl holds firm: blows still hurt but don't stagger, push or stop the spin
+  const firm=!!twist&&now()<twist.until&&hp>0;
+  if(!firm){stunUntil=now()+.28;atkUntil=0;atkPending=null;chargeStart=0;chargeFx(false);const dir=pos.clone().sub(from).setY(0).normalize();pos.addScaledVector(dir,.35);}
+  if(hp<=0){dead=true;hero.play('Death01',{once:true,fade:.1});document.body.classList.add('dead');}else if(!firm)hero.play('Hit_Chest',{once:true,fade:.06});
   hud();
 }
 // game clock (seconds of simulated time) so slow frames slow everything together
@@ -233,8 +235,10 @@ function tryAttack(){
 }
 // Q: each class has its own skill
 function skillDown(){
-  const n=now(),k=kit();if(mode!=='play'||dead||n<atkUntil||n<rollUntil||n<stunUntil||n<skillReady)return;
-  if(cls()==='warrior'){sfx('charge');chargeStart=n;moveTarget=null;hero.play('Sword_Idle',{fade:.1});chargeFx(true);return;}
+  const n=now(),k=kit();
+  // the warrior's whirl is his way out of a crowd: it cuts through a blow's stagger and his own swing
+  if(cls()==='warrior'){if(mode!=='play'||dead||n<rollUntil||n<skillReady)return;moveTarget=null;atkPending=null;stunUntil=0;twistSlash(n);return;}
+  if(mode!=='play'||dead||n<atkUntil||n<rollUntil||n<stunUntil||n<skillReady)return;
   if(mana<k.skill.cost){popText(pos.clone().setY(2.4),`Sem ${k.resource.toLowerCase()}`,'#9a917f');return;}
   mana-=k.skill.cost;skillReady=n+k.skill.cd;faceTo(aimPoint);moveTarget=null;
   if(cls()==='hunter'){
@@ -257,10 +261,11 @@ function skillDown(){
   }
   hud();
 }
-// warrior: hold Q to charge, release for a Twisting Slash — the hero spins inside a whirl of blades
-function skillUp(){
-  if(!chargeStart||cls()!=='warrior')return;
-  const n=now(),level=Math.min(1,Math.max(0,(n-chargeStart-.08)/.72));chargeStart=0;chargeFx(false);
+// warrior: Q at once, at full strength, for a Twisting Slash — the hero spins inside a whirl of blades.
+// It used to charge while held, but the warrior fights up close and every blow taken broke the charge.
+function skillUp(){}
+function twistSlash(n:number){
+  const level=1;faceTo(aimPoint);
   skillReady=n+kit().skill.cd;
   const dur=.75+level*.25,r=2.6+level*1.3;hero.play('Sword_Attack',{once:true,speed:1.2,fade:.05});atkUntil=n+dur;spinUntil=n+dur;
   vfx.twist(()=>pos,r,dur);sfx('twist');net.event({k:'twist',x:pos.x,z:pos.z,h:heading,r,l:dur});vfx.shake=.15+level*.15;
@@ -669,7 +674,7 @@ document.addEventListener('gesturestart',e=>e.preventDefault());$('t-act').addEv
 // options & help: one closable panel; controls are explained there, shown once on the first run
 function openModal(kind:'options'|'help'){
   const m=$('modal'),body=$('mbody');m.classList.remove('talking');talking=null;$('mtitle').textContent=kind==='help'?'Controles':'Opções';
-  const pc=`<h3>Computador</h3><ul><li><b>WASD</b> ou <b>setas</b>: andar · <b>Shift</b>: correr</li><li><b>Botão esquerdo</b> (segure para continuar) ou <b>J</b>: atacar na direção do cursor · Guerreiro: clique num inimigo distante para a investida</li><li><b>Botão direito</b> ou <b>Q</b>: habilidade da classe (Guerreiro: segure e solte)</li><li><b>E</b>: trocar elemento (Astral)</li><li><b>Espaço</b>: esquiva · roda do mouse: zoom</li><li><b>F</b>: falar com alguém da base ou analisar um ponto da missão</li><li><b>R</b>: poção de cura · <b>I</b>: equipamento e mochila</li></ul>`;
+  const pc=`<h3>Computador</h3><ul><li><b>WASD</b> ou <b>setas</b>: andar · <b>Shift</b>: correr</li><li><b>Botão esquerdo</b> (segure para continuar) ou <b>J</b>: atacar na direção do cursor · Guerreiro: clique num inimigo distante para a investida</li><li><b>Botão direito</b> ou <b>Q</b>: habilidade da classe (Guerreiro: redemoinho na hora)</li><li><b>E</b>: trocar elemento (Astral)</li><li><b>Espaço</b>: esquiva · roda do mouse: zoom</li><li><b>F</b>: falar com alguém da base ou analisar um ponto da missão</li><li><b>R</b>: poção de cura · <b>I</b>: equipamento e mochila</li></ul>`;
   const mob=`<h3>Celular</h3><ul><li>Toque e arraste no lado esquerdo da tela: <b>andar</b></li><li><b>Atacar</b>: mira sozinho no inimigo mais próximo</li><li>Botão da <b>habilidade</b>: toque para usar no mais próximo ou <b>arraste para mirar</b> e solte</li><li><b>Esquiva</b> e <b>elemento</b> (Astral) nos botões menores</li><li>Perto de alguém ou de um ponto da missão aparece o botão <b>Falar</b> / <b>Analisar</b></li><li>Botão <b>R</b> ao lado da vida: poção · botão da <b>mochila</b> no canto: equipamento</li></ul>`;
   const help=(touch?mob+pc:pc+mob)+`<p class="note">Portais de pedra levam às outras regiões: norte avança, sul volta. A seta dourada aponta o próximo objetivo da missão.</p>`;
   body.innerHTML=kind==='help'?help:`<div class="opts"><button id="o-help">Ver controles</button><button id="o-quality">${quality==='high'?'Qualidade: alta':'Qualidade: leve'}</button><button id="o-music">${sound.musicOn?'Música: ligada':'Música: desligada'}</button><button id="o-sfx">${sound.sfxOn?'Efeitos: ligados':'Efeitos: desligados'}</button><button id="o-journal">Diário de missões</button><button id="o-atlas">Atlas de Dante</button><button id="o-coop">Jogar junto (online)</button><button id="o-prologue">Rever a chegada a Dante</button><button id="o-gear">Equipamento e mochila</button><button id="o-creator">Trocar de personagem</button><p class="note" id="o-fps">${fpsShown?fpsShown+' quadros por segundo':''}</p></div>`;
@@ -1382,10 +1387,10 @@ function updateBestiary(dt:number){
   fixedCam=[new T.Vector3(0,h*.75+r*.32+fy,r),new T.Vector3(0,h*.5+fy-(narrow?r*.16:r*.08),0)];
 }
 function frame(){
-  const t=performance.now()/1000,dt=Math.min(.05,t-last);last=t;
+  const t=performance.now()/1000,raw=t-last,dt=Math.min(.05,raw);last=t;
   tick(dt);
   if(quality==='high')world.render(camera,time);else renderer.render(world.scene,camera);
-  if(mode==='play'&&(hudT+=dt)>.1){hudT=0;hud();}
+  if(mode==='play'&&(hudT+=raw)>.1){hudT=0;hud();}   // real time: a slow device still sees cooldowns and life at once
   adapt(dt);
   requestAnimationFrame(frame);
 }

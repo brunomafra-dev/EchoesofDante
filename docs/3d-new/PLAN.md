@@ -194,3 +194,13 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - **QA técnico:** `touch-hold.mjs` 14/14 (Guerreiro e Caçador, toque via CDP); regressão `hud-click.mjs`; build.
   - **Limite:** o Safari do iPhone ignora parte das travas de zoom; testar lá.
   - **Aprovação humana:** pendente.
+- 29/11, Guerreiro: Carga cinética na hora (pedido do usuário: ele luta colado nos bichos, cada golpe levado cortava a carga e ele não pode se afastar para carregar).
+  - `main.ts`:
+    - `skillDown` do Guerreiro chama `twistSlash()` na hora, com o nível 1 (o máximo de antes: raio 3,9, 1 s, (50+60)/4 por toque) e recarga de 3,2 s; o `skillUp` ficou vazio;
+    - o redemoinho ignora o tropeço e o próprio golpe em andamento;
+    - durante o giro, `damage()` tira vida sem tropeço, empurrão ou animação de dano;
+    - o HUD passou a atualizar no relógio real (`raw`).
+  - Texto da ajuda e dica da classe atualizados.
+  - **QA técnico:** `warrior-q.mjs` 12/12 (tecla, botão direito e toque, cercado e depois de apanhar); `touch-hold.mjs` 14/14; `hud-click.mjs`; build.
+  - **Limite:** força máxima sempre deixa o Guerreiro mais forte; avaliar o equilíbrio no playtest.
+  - **Aprovação humana:** pendente.
