@@ -178,3 +178,9 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - `outfit.ts` (`specOf`): a Tripulação ganha as botas da classe enquanto não houver botas vestidas.
   - **QA técnico:** ponto mais baixo medido antes (roupa a 0,13 m, sem pé) e depois (botas a −0,04 m, igual ao Básico); fotos de lado, de frente e correndo; build.
   - **Aprovação humana:** pendente.
+- 29/11, portais: só quando a jornada pede (pedido do usuário, que achava o anel de pedra feio e fácil de atravessar sem terminar nada).
+  - `world.ts`: `portal()` virou selo no chão, feixe e três cristais, escondido por padrão; `show(dir,on)` desenha ou apaga, e `isOpen(dir)` diz se ele está aberto. Saiu o `seal()` (portal selado cinza).
+  - `main.ts`: `wantPortals()` abre o portal para onde a seta aponta (`guideTarget().dir`), se a região estiver liberada, com som e aviso; ele fica aberto até trocar de região. `sealPortals()` zera tudo na chegada; `?livre` abre todos.
+  - Só portal aberto leva a outra região.
+  - **QA técnico:** fluxo de personagem novo (`portal-flow.mjs`) 12/12, fotos e build.
+  - **Aprovação humana:** pendente.

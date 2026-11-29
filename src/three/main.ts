@@ -91,7 +91,7 @@ function renewHabitats(){
 }
 // region bosses wake after enough kills in their region
 let biomeKills=0,boss:Creature|null=null,bossBeaten=false;
-function bossDown(c:Creature){bossBeaten=true;boss=null;const was=nextOpen();journal.beat(c.kind);sealPortals();renderBiomes();if(!was&&nextOpen())later(3,()=>toast(`O portal norte se abriu: ${BIOMES[BIOME_ORDER[BIOME_ORDER.indexOf(world.biome)+1]].name}`));for(const g of journal.open())if(g.kind==='boss'&&g.boss===c.kind)goalDone(g);sound.music(world.biome);banner(`${c.name} foi derrotado`);$('bossbar').classList.remove('on');}
+function bossDown(c:Creature){bossBeaten=true;boss=null;journal.beat(c.kind);renderBiomes();for(const g of journal.open())if(g.kind==='boss'&&g.boss===c.kind)goalDone(g);sound.music(world.biome);banner(`${c.name} foi derrotado`);$('bossbar').classList.remove('on');}
 function banner(text:string){const b=$('banner');b.textContent=text;b.classList.remove('on');void b.offsetWidth;b.classList.add('on');}
 function wakeBoss(x:number,z:number){const B=BIOMES[world.biome];if(!B.boss||boss)return;const a=Math.random()*6.28,arena=world.biome==='domain';
   const c=new Creature(B.boss,arena?0:x+Math.cos(a)*16,arena?0:z+Math.sin(a)*16,world.scene);world.collide(c.pos,c.radius);enemies.push(c);presentBoss(c);}
@@ -592,20 +592,23 @@ let portalLock=0;
 // regions open in journey order: each guardian (Warden, Soterrado, Vésper) opens the way onward. ?livre opens all (tests)
 const FREE=q.has('livre');
 function reachable(id:BiomeId){if(FREE)return true;const i=BIOME_ORDER.indexOf(id);for(let k=0;k<i;k++){const b=BIOMES[BIOME_ORDER[k]];if(b.boss&&!journal.beaten(b.boss))return false;}return true;}
-function nextOpen(){const i=BIOME_ORDER.indexOf(world.biome);return i<BIOME_ORDER.length-1&&reachable(BIOME_ORDER[i+1]);}
-function sealPortals(){const i=BIOME_ORDER.indexOf(world.biome);world.seal(1,i<BIOME_ORDER.length-1&&!nextOpen());}
+// portals stay hidden until the journey asks for one: the guide points at it (the next goal is in another region,
+// or it is time to report at the camp). Once open it stays open for this visit. ?livre shows them all.
+const portalOpen=new Set<number>();
+function sealPortals(){portalOpen.clear();for(const pt of world.portals){const on=FREE&&reachable(pt.to);if(on)portalOpen.add(pt.dir);world.show(pt.dir,on,true);}}
+function wantPortals(){
+  if(mode!=='play')return;const tg=guideTarget();const dir=tg?.dir;
+  if(!dir||portalOpen.has(dir))return;const pt=world.portals.find(p=>p.dir===dir);if(!pt||!reachable(pt.to))return;
+  portalOpen.add(dir);world.show(dir,true);sfx('portal');toast(`Um portal se abriu: ${BIOMES[pt.to].name}`);
+}
 function lockReason(id:BiomeId){const i=BIOME_ORDER.indexOf(id);for(let k=0;k<i;k++){const b=BIOMES[BIOME_ORDER[k]];if(b.boss&&!journal.beaten(b.boss))return`derrote ${SPECIES[b.boss].name} (${b.name})`;}return'';}
-let sealT=0;
 function updatePortals(){
   if(mode!=='play'||dead){$('portalhint').classList.remove('on');return;}
   let near:typeof world.portals[number]|null=null;
-  for(const pt of world.portals){const d=Math.hypot(pos.x-pt.pos.x,pos.z-pt.pos.z);if(d<6)near=pt;
-   if(d<1.7&&now()>portalLock){
-    if(reachable(pt.to)){goBiome(pt.to,pt.dir);return;}
-    // sealed: the stone pushes the hero back
-    const back=pos.clone().sub(pt.pos).setY(0);if(back.lengthSq()<1e-4)back.set(0,0,1);pos.copy(pt.pos).addScaledVector(back.normalize(),1.75);
-    if(now()>sealT){sealT=now()+3;toast(`Portal selado · ${lockReason(pt.to)}`);sfx('ui');}}}
-  const h=$('portalhint');if(near){const open=reachable(near.to);h.textContent=open?`Portal: ${BIOMES[near.to].name}`:`Portal selado · ${lockReason(near.to)}`;h.classList.toggle('sealed',!open);h.classList.add('on');}else h.classList.remove('on');
+  wantPortals();
+  for(const pt of world.portals){if(!world.isOpen(pt.dir))continue;const d=Math.hypot(pos.x-pt.pos.x,pos.z-pt.pos.z);if(d<6)near=pt;
+   if(d<1.7&&now()>portalLock&&reachable(pt.to)){goBiome(pt.to,pt.dir);return;}}
+  const h=$('portalhint');if(near){h.textContent=`Portal: ${BIOMES[near.to].name}`;h.classList.remove('sealed');h.classList.add('on');}else h.classList.remove('on');
 }
 let fading=false;
 function goBiome(id:BiomeId,from:0|1|-1=0){
@@ -1070,8 +1073,8 @@ function updateMarkers(dt:number){
   for(const m of markers.children){const r=m.getObjectByName('ring'),g=m.getObjectByName('gem');if(r){const s=1+Math.sin(time*2.4)*.06;r.scale.setScalar(s);}if(g){g.rotation.y+=dt*1.2;g.position.y=(g.position.y>1.7?1.8:1.6)+Math.sin(time*2)*.08;}}
 }
 // where to go next: a goal here, a portal toward the goal's region, or the person to report to
-function portalTo(b:BiomeId){const dir=BIOME_ORDER.indexOf(b)>BIOME_ORDER.indexOf(world.biome)?1:-1;const pt=world.portals.find(p=>p.dir===dir);return pt?{p:pt.pos,label:`Portal · ${BIOMES[pt.to].name}`}:null;}
-function guideTarget():{p:T.Vector3;label:string}|null{
+function portalTo(b:BiomeId){const dir=BIOME_ORDER.indexOf(b)>BIOME_ORDER.indexOf(world.biome)?1:-1;const pt=world.portals.find(p=>p.dir===dir);return pt?{p:pt.pos,label:`Portal · ${BIOMES[pt.to].name}`,dir:dir as 1|-1}:null;}
+function guideTarget():{p:T.Vector3;label:string;dir?:1|-1}|null{
   const mi=journal.current();let who:NpcId|null=null;
   if(!mi){const next=MISSIONS.find(x=>journal.status(x.id)==='available');if(!next)return null;who=next.npc;}
   else if(journal.status(mi.id)==='ready')who=mi.npc;

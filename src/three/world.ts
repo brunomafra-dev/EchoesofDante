@@ -406,23 +406,35 @@ export class World{
   const m=new T.Mesh(new T.PlaneGeometry(r*2,r*2).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:this.glowTexCache,color,transparent:true,opacity:a,blending:T.AdditiveBlending,depthWrite:false,fog:false}));
   m.position.set(x,.04,z);m.renderOrder=2;this.group.add(m);this.glows.push({m,base:a,flick});
  }
- // a standing ring of stone with a swirling gate tinted like the destination
+ // a rift of light tinted like the destination: a sigil drawn on the ground, a veil rising from it and three
+ // shards turning around it. It is hidden until the journey asks for it, then it draws itself (show()).
  private portal(pos:T.Vector3,to:BiomeId,dir:1|-1){
-  const g=new T.Group();g.position.copy(pos);this.group.add(g);
-  const stone=new T.MeshStandardMaterial({color:'#3a3a40',roughness:.8,flatShading:true});
-  const ringM=new T.Mesh(new T.TorusGeometry(2,.32,10,32),stone);ringM.position.y=2.3;ringM.castShadow=true;g.add(ringM);
-  for(const s of[-1,1]){const b=new T.Mesh(new T.BoxGeometry(.8,.6,.9),stone);b.position.set(s*2,.3,0);b.castShadow=true;g.add(b);}
-  const col=new T.Color(BIOMES[to].hemi[0]);
-  const mat=new T.ShaderMaterial({uniforms:{uT:{value:0},uC:{value:col.clone()},uS:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
-   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-   fragmentShader:'uniform float uT;uniform vec3 uC;uniform float uS;varying vec2 vUv;void main(){vec2 p=vUv-.5;float r=length(p)*2.;if(r>1.)discard;float a=atan(p.y,p.x);float sw=.5+.5*sin(a*5.+r*12.-uT*4.*(1.-uS));float c=(1.-r)*.6+sw*(1.-r*.8)*.6+smoothstep(.75,1.,r)*.8;gl_FragColor=vec4(uC*c*1.3,1.);}'});
-  const disc=new T.Mesh(new T.CircleGeometry(1.75,40),mat);disc.position.y=2.3;g.add(disc);this.portalMats.push(mat);
-  const gl=new T.Sprite(new T.SpriteMaterial({map:glowTex('rgba(255,255,255,.5)','rgba(255,255,255,.12)'),color:col,blending:T.AdditiveBlending,depthWrite:false,transparent:true}));gl.scale.set(7,7,1);gl.position.y=2.3;g.add(gl);
-  this.portals.push({pos:pos.clone(),to,dir});this.portalLook.set(dir,{mat,col:col.clone(),glow:gl});
+  const g=new T.Group();g.position.copy(pos);g.visible=false;this.group.add(g);
+  const hsl={h:0,s:0,l:0};new T.Color(BIOMES[to].hemi[0]).getHSL(hsl);const col=new T.Color().setHSL(hsl.h,Math.max(.65,hsl.s),.58);
+  const vs='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
+  const sigil=new T.ShaderMaterial({uniforms:{uT:{value:0},uC:{value:col},uA:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,vertexShader:vs,
+   fragmentShader:'uniform float uT;uniform vec3 uC;uniform float uA;varying vec2 vUv;void main(){vec2 p=vUv-.5;float r=length(p)*2.;if(r>1.)discard;float a=atan(p.y,p.x);float drawn=step(fract((a+3.14159)/6.28318),uA);'+
+    'float rings=smoothstep(.025,0.,abs(r-.92))+smoothstep(.02,0.,abs(r-.62))*.8;float ticks=smoothstep(.06,0.,abs(fract((a+uT*.25)*12./6.28318)-.5)-.38)*step(.66,r)*step(r,.88);'+
+    'float tri=smoothstep(.02,0.,abs(cos(3.*(a-uT*.15))*.5+.45-r))*step(r,.62);float core=smoothstep(.62,0.,r)*.35;float c=(rings+ticks*.7+tri*.6)*drawn+core*uA;gl_FragColor=vec4(uC*c*(.8+.2*sin(uT*2.)),1.);}'});
+  const disc=new T.Mesh(new T.PlaneGeometry(4.4,4.4).rotateX(-Math.PI/2),sigil);disc.position.y=.05;disc.renderOrder=2;g.add(disc);
+  const veil=new T.ShaderMaterial({uniforms:{uT:{value:0},uC:{value:col},uA:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,vertexShader:vs,
+   fragmentShader:'uniform float uT;uniform vec3 uC;uniform float uA;varying vec2 vUv;void main(){float h=vUv.y;if(h>uA)discard;float s=.5+.5*sin(vUv.x*62.8+uT*1.3)*sin(vUv.x*25.1-uT*.7);float rise=fract(h*2.5-uT*.6);'+
+    'float lines=pow(s,6.);float c=pow(1.-h,2.2)*(.12+.88*lines)*(.6+.4*smoothstep(.0,.35,rise))+smoothstep(.06,0.,uA-h)*.5*step(uA,.98);gl_FragColor=vec4(uC*c*.75,1.);}'});
+  const cyl=new T.Mesh(new T.CylinderGeometry(.75,1.4,4.2,40,1,true).translate(0,2.1,0),veil);cyl.renderOrder=3;g.add(cyl);
+  const shardM=new T.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:1.6,roughness:.3,flatShading:true});
+  const shards=new T.Group();shards.name='shards';for(let k=0;k<3;k++){const m=new T.Mesh(new T.OctahedronGeometry(.22,0).scale(.7,1.7,.7),shardM);const a=k/3*Math.PI*2;m.position.set(Math.cos(a)*1.75,1.6+k*.35,Math.sin(a)*1.75);shards.add(m);}g.add(shards);
+  const gl=new T.Sprite(new T.SpriteMaterial({map:glowTex('rgba(255,255,255,.45)','rgba(255,255,255,.1)'),color:col,blending:T.AdditiveBlending,depthWrite:false,transparent:true}));gl.scale.set(4.5,4.5,1);gl.position.y=1.4;g.add(gl);
+  this.portalMats.push(sigil,veil);
+  this.portals.push({pos:pos.clone(),to,dir});this.portalLook.set(dir,{g,sigil,veil,shards,glow:gl,shown:0,want:0});
  }
- // a portal onward stays sealed (grey, still) until the region's guardian falls
- private portalLook=new Map<number,{mat:T.ShaderMaterial;col:T.Color;glow:T.Sprite}>();
- seal(dir:1|-1,sealed:boolean){const p=this.portalLook.get(dir);if(!p)return;(p.mat.uniforms.uC.value as T.Color).copy(sealed?new T.Color('#5a5650'):p.col);p.mat.uniforms.uS.value=sealed?1:0;p.glow.visible=!sealed;}
+ private portalLook=new Map<number,{g:T.Group;sigil:T.ShaderMaterial;veil:T.ShaderMaterial;shards:T.Group;glow:T.Sprite;shown:number;want:number}>();
+ /** show or hide a portal; it draws itself over about a second and a half unless `now` */
+ show(dir:1|-1,on:boolean,now=false){const p=this.portalLook.get(dir);if(!p)return;p.want=on?1:0;if(now)p.shown=p.want;this.portalPose(p);}
+ /** a portal one can step into: shown at least most of the way */
+ isOpen(dir:1|-1){return (this.portalLook.get(dir)?.shown??0)>.6;}
+ private portalPose(p:{g:T.Group;sigil:T.ShaderMaterial;veil:T.ShaderMaterial;shards:T.Group;glow:T.Sprite;shown:number}){
+  const s=p.shown;p.g.visible=s>.001;p.sigil.uniforms.uA.value=Math.min(1,s*1.6);p.veil.uniforms.uA.value=Math.max(0,s*1.4-.4);
+  p.shards.scale.setScalar(Math.max(.001,Math.min(1,s*2-.8)));(p.glow.material as T.SpriteMaterial).opacity=s;}
  // the guardian's arena: a rune circle surrounded by tall obelisks
  private domainArena(r:()=>number){
   const stone=new T.MeshStandardMaterial({color:'#2a3238',roughness:.85,flatShading:true}),rune=new T.MeshStandardMaterial({color:'#4ff0ff',emissive:'#4ff0ff',emissiveIntensity:1.8});
@@ -451,6 +463,7 @@ export class World{
   for(const gl of this.glows){const k=gl.base*(1+gl.flick*(Math.sin(t*7.1)*.12+Math.sin(t*17.3)*.08));(gl.m.material as T.MeshBasicMaterial).opacity=k;}
   for(const s of this.surfaces)s.uniforms.uT.value+=dt;
   for(const s of this.portalMats)s.uniforms.uT.value+=dt;
+  for(const p of this.portalLook.values()){if(p.shown!==p.want){p.shown=p.want>p.shown?Math.min(p.want,p.shown+dt/1.5):Math.max(p.want,p.shown-dt/.6);this.portalPose(p);}if(p.g.visible){p.shards.rotation.y+=dt*.6;p.shards.position.y=Math.sin(t*1.4)*.12;}}
   if(this.air&&this.airV){const p=this.air.geometry.attributes.position as T.BufferAttribute,a=p.array as Float32Array,k=this.airKind;
    for(let i=0;i<this.airV.length;i++){const v=this.airV[i];let x=a[i*3],y=a[i*3+1],z=a[i*3+2];
     if(k==='snow'){y-=dt*(.8+v*.8);x+=Math.sin(t*.7+v*9)*dt*.4;}else if(k==='ash'){y-=dt*(.3+v*.4);x+=dt*.3;}else if(k==='sand'){x+=dt*(4+v*5);y+=Math.sin(t*2+v*7)*dt*.3;}else{y+=Math.sin(t*.8+v*9)*dt*.25;x+=Math.cos(t*.6+v*7)*dt*.25;}
