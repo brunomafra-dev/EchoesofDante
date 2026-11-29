@@ -296,3 +296,7 @@ body.touch #clsname{bottom:110px}
 #touch button .cdw{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#000c calc(var(--cd,0)*360deg),transparent 0);pointer-events:none}
 #touch button.cd .ic{opacity:.5}#t-q.low{border-color:#2f4a6a}#t-q.low .ic{opacity:.45}
 @media(max-width:700px){body.touch .orb.hp{width:74px;height:74px}body.touch .orb.mp{width:50px;height:50px}#dock .sk{width:44px;height:44px}}
+
+/* phone: no browser zoom or text selection while playing (double tap on Attack used to zoom the page) */
+html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none}
+#hud,#touch,#touch button,#potbtn,#joy,#optbtn,#bagbtn,#mapbtn{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

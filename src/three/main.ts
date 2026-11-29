@@ -392,6 +392,7 @@ function updatePlayer(dt:number){
    if(moving)hero.play(sprinting?'Sprint_Loop':(look.weapon==='saber'&&false?'Walk_Loop':'Jog_Fwd_Loop'),{fade:.2});
    else hero.play(scan?'Interact':hero.has(w.idle)?w.idle:'Idle_Loop',{fade:.25});
   }
+  if(atkHold!==-1&&mode==='play'&&!locked&&!dead&&n>=rollUntil){autoAim();tryAttack();}
   if(mouseDown&&mode==='play'&&!locked&&n>=rollUntil){updateAim();const e=enemyAt(aimPoint);if(e){focusEnemy=e;faceTo(e.pos);const l=pos.distanceTo(e.pos),lk=kit().lunge;if(lk&&l>kit().primary.range*.85&&l<lk.range&&n>=lungeReady)lunge(e);else tryAttack();}else{focusEnemy=null;faceTo(aimPoint);tryAttack();}}
   hp=Math.min(hpMax,hp+dt*.4);
   pet?.update(dt,n);
@@ -656,7 +657,15 @@ function qAim(dx:number,dy:number){
   addEventListener('pointerup',up);addEventListener('pointercancel',up);
 }
 const tb=(id:string,down:()=>void)=>{const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();autoAim();down();});};
-tb('t-atk',()=>tryAttack());$('t-act').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();interact();});tb('t-dash',()=>roll());tb('t-e',()=>{cycleElement();labelButtons();});
+// Attack held down keeps attacking the nearest creature, like the left mouse button on a computer
+let atkHold=-1;
+{const b=$('t-atk');b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();atkHold=e.pointerId;autoAim();tryAttack();});
+ const up=(e:PointerEvent)=>{if(e.pointerId===atkHold)atkHold=-1;};addEventListener('pointerup',up);addEventListener('pointercancel',up);
+ document.addEventListener('visibilitychange',()=>{atkHold=-1;});}
+// the browser must not turn quick taps on the controls into a zoom or a text selection
+for(const id of ['t-atk','t-q','t-dash','t-e','t-act','potbtn'])$(id).addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+document.addEventListener('dblclick',e=>{if(mode==='play')e.preventDefault();});
+document.addEventListener('gesturestart',e=>e.preventDefault());$('t-act').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();interact();});tb('t-dash',()=>roll());tb('t-e',()=>{cycleElement();labelButtons();});
 // options & help: one closable panel; controls are explained there, shown once on the first run
 function openModal(kind:'options'|'help'){
   const m=$('modal'),body=$('mbody');m.classList.remove('talking');talking=null;$('mtitle').textContent=kind==='help'?'Controles':'Opções';

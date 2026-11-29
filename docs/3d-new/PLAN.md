@@ -184,3 +184,13 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - Só portal aberto leva a outra região.
   - **QA técnico:** fluxo de personagem novo (`portal-flow.mjs`) 12/12, fotos e build.
   - **Aprovação humana:** pendente.
+- 29/11, celular: sem zoom e segurar para atacar (pedido do usuário: tocar repetido no Atacar dava zoom; quer segurar como no mouse).
+  - `3d.html`: `maximum-scale=1,user-scalable=no`.
+  - `style.css`: `touch-action:manipulation` na página (as janelas continuam rolando) e `touch-action:none` no HUD e nos botões, sem seleção nem menu de toque longo.
+  - `main.ts`:
+    - `touchstart` com `preventDefault` (`passive:false`) nos botões;
+    - `dblclick` e `gesturestart` bloqueados;
+    - `atkHold` guarda o dedo no Atacar, e o `tick` repete `autoAim()` + `tryAttack()` enquanto ele estiver lá.
+  - **QA técnico:** `touch-hold.mjs` 14/14 (Guerreiro e Caçador, toque via CDP); regressão `hud-click.mjs`; build.
+  - **Limite:** o Safari do iPhone ignora parte das travas de zoom; testar lá.
+  - **Aprovação humana:** pendente.
