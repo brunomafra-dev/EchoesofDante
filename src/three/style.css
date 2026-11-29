@@ -302,3 +302,5 @@ html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-web
 #hud,#touch,#touch button,#potbtn,#joy,#optbtn,#bagbtn,#mapbtn{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 
 .clsinfo .cstats{display:block;margin-top:5px;font-style:normal;font-size:11px;color:#e0b865}
+
+.ebar.pet u{background:linear-gradient(#7dff9e,#2f8a4a)}.ebar.pet b{color:#c8ffd8}.ebar.pet.low u{background:linear-gradient(#ffd27a,#b07a1a)}

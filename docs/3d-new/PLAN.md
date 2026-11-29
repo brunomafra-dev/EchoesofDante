@@ -218,3 +218,18 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - **QA técnico:** `roles.mjs` 6/6, `warrior-q.mjs` 12/12, regressão de equipamento, build.
   - **Aberto:** o Domador frágil sofre porque os bichos o caçam direto. Possível próximo passo: a fera chamar a atenção dos bichos, ganhando vida própria (já previsto no HANDOFF).
   - **Aprovação humana:** pendente.
+- 29/11, Domador: a fera chama a atenção e tem vida própria (pedido do usuário, junto com o Domador de papel).
+  - `pets.ts`: `hp` (120 / 200 / 90) e `guard` (Broto 0,3).
+  - `creatures.ts`:
+    - `Ctx.beast()`/`hurtBeast()`; `strike()` aplica cada golpe e tiro no herói e na fera, cada um se estiver dentro;
+    - `prey(from,c)` recebe a criatura, e `taunt` diz até quando a mordida da fera a segura.
+  - `main.ts`:
+    - `preyFor` mira a fera se ela é a mais perto ou mordeu há menos de 4 s (até 14 m);
+    - `Pet`: `hpMax` (curva de vida do herói, sem o equipamento), `hurt`, `fall` (12 s, `PET_DOWN`), `rise` (60%), recuperação de 4%/s depois de 5 s sem apanhar e `restore()` ao entrar e trocar de região;
+    - barra verde `#petbar`;
+    - o comando não gasta com a fera caída;
+    - a fera caída não vai no estado da sala e some para os outros.
+  - **QA técnico:** `beast.mjs` 28/28; Domador seguidor na sala (`sprint-coop-tamer.mjs`) 6/6, com o dono fixo; build.
+  - **Causa achada da falha "sem causa" das criaturas compartilhadas:** o herói do teste morria entre um passo e outro (o jogo segue rodando sozinho enquanto o outro navegador trava), e o `__d3.safe()` devolvia a vida sem levantá-lo. Agora o `safe()` também o levanta (só gancho de teste).
+  - **Limite:** na sala, o dono das criaturas não vê a fera dos outros.
+  - **Aprovação humana:** pendente.

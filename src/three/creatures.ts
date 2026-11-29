@@ -60,7 +60,9 @@ export interface Ctx{
  power?:()=>number;
  crit?:()=>number;   // 1, or the multiplier of a critical hit rolled now   // damage bonus of the hero's equipment (creatures only ever take hits from the expedition)
  // rooms (shared creatures): who this creature hunts, an attack being prepared here, a hit on a creature another game keeps
- prey?:(from:T.Vector3)=>{p:T.Vector3;ok:boolean};
+ prey?:(from:T.Vector3,c:Creature)=>{p:T.Vector3;ok:boolean};
+ // the tamer's beast: a second body of this game that creatures hunt and strike (null when there is none or it is down)
+ beast?:()=>{p:T.Vector3}|null;hurtBeast?:(d:number,from:T.Vector3,close:boolean)=>void;
  onWind?:(c:Creature,move:number,targets:T.Vector3[],emerge:number)=>void;
  onRemoteHit?:(c:Creature,d:number,from:T.Vector3,push:number,quiet:boolean,slow:number)=>void;
 }
@@ -556,7 +558,8 @@ export class Creature{
  private tele:T.Mesh[]=[];private dir=new T.Vector3();private hitDone=false;private gait=0;private mv!:Move;private targets:T.Vector3[]=[];private hidden=0;private moveCd=0;
  static ctx:Ctx;static coreColor='#a060ff';
  // shared creatures of a room: netId names it in every game; a puppet goes where the region's keeper says (net)
- critShown=false;netId=0;puppet=false;net={x:0,z:0,h:0,s:'idle' as 'idle'|'chase'|'return'};sent={x:1e9,z:1e9};hurtAt=-9;
+ critShown=false;taunt=0;netId=0;   // taunt: until when the beast's bites hold this creature's attention (game clock of main)
+ puppet=false;net={x:0,z:0,h:0,s:'idle' as 'idle'|'chase'|'return'};sent={x:1e9,z:1e9};hurtAt=-9;
  private clock=0;private aim=new T.Vector3();private emerge=0;
  constructor(public kind:SpeciesId,x:number,z:number,private scene:T.Scene){
   this.spec=SPECIES[kind] as Spec;this.hp=this.spec.hp;this.g.position.set(x,0,z);this.home.set(x,0,z);this.g.scale.setScalar(this.spec.scale);scene.add(this.g);
@@ -645,8 +648,8 @@ export class Creature{
   if(now<this.burnUntil){this.burnAcc+=dt*7;ctx.vfx.burning(this.pos);if(this.burnAcc>=4){this.hit(this.burnAcc,this.pos,'#ff8a50',true,0);this.burnAcc=0;if((this.state as string)==='dead')return;}}
   if(now<this.slowUntil)ctx.vfx.wet(this.pos);if(now<this.markUntil)ctx.vfx.marked(this.pos);
   // in a room the keeper's creatures hunt whoever is nearest; being touched is always judged against this game's hero
-  const prey=this.puppet?null:ctx.prey?.(this.pos),preyOk=prey?prey.ok:ctx.playerOk();this.aim.copy(prey?prey.p:ctx.player);
-  const s=this.spec,to=tmp2.copy(this.aim).sub(this.pos).setY(0),dist=to.length(),near=Math.hypot(ctx.player.x-this.pos.x,ctx.player.z-this.pos.z);
+  const prey=this.puppet?null:ctx.prey?.(this.pos,this),preyOk=prey?prey.ok:ctx.playerOk();this.aim.copy(prey?prey.p:ctx.player);
+  const s=this.spec,to=tmp2.copy(this.aim).sub(this.pos).setY(0),dist=to.length();
   const slow=now<this.slowUntil?(this.boss?.7:.45):1;let want=0;
   const fromHome=Math.hypot(this.pos.x-this.home.x,this.pos.z-this.home.z);
   if(this.puppet){if(this.state==='idle'||this.state==='chase'||this.state==='return')this.state=this.net.s;}
@@ -683,7 +686,7 @@ export class Creature{
    this.timer-=dt;const m=this.mv;
    if(m.type==='dash'){this.vel.copy(this.dir).multiplyScalar(14);L.body.position.y=.1;
     ctx.vfx.emit({pos:this.pos.clone().setY(.2),n:1,dir:this.dir.clone().negate(),cone:.6,speed:[.5,1.5],life:[.3,.5],size:[.3,.6],c0:'#6a5a48',c1:'#3a3028',a:[.4,0],drag:2});
-    if(!this.hitDone&&near<this.radius+.6){this.hitDone=true;if(!ctx.invuln())ctx.damagePlayer(m.dmg,this.pos,true);}}
+    if(!this.hitDone){const t=(q:T.Vector3)=>Math.hypot(q.x-this.pos.x,q.z-this.pos.z)<this.radius+.6,b=ctx.beast?.();if(t(ctx.player)||(b&&t(b.p))){this.hitDone=true;strike(ctx,t,m.dmg,this.pos,true);}}}
    if(m.type==='breath'){const c=m.color??'#cff6ff';for(let i=0;i<6;i++){const a=this.heading+rnd(-m.arc!/2,m.arc!/2);ctx.vfx.emit({pos:this.pos.clone().setY(1.4).addScaledVector(this.dir,1.6),n:1,dir:tmp.set(Math.sin(a),-.08,Math.cos(a)),cone:.05,speed:[8,13],life:[.4,.7],size:[.4,1.2],c0:'#ffffff',c1:c,a:[.8,0],drag:1});}}
    if(this.timer<=0)this.toRecover();
   }else if(this.state==='recover'){
@@ -714,27 +717,28 @@ export class Creature{
  }
  // the moment a prepared attack goes off
  private release(ctx:Ctx){
-  const m=this.mv,L=this.look,to=tmp2.copy(ctx.player).sub(this.pos).setY(0),dist=to.length();
+  const m=this.mv,L=this.look;
   this.clearTele();this.timer=m.type==='dash'?.36:m.type==='breath'?.5:.15;
   const SND:Record<string,string>={bite:'bite',dash:'dash',spit:'spit',fan:'spit',sweep:'swing',slam:'earth',lob:'fire',breath:'dash',marks:'energy',burrow:'earth'};ctx.sfx?.(SND[m.type]??'hit',this.pos);L.glow.emissiveIntensity=this.spec.body==='golem'?2.4:1.6;
   if(L.sac)L.sac.scale.set(1,1,1);
-  const inSector=(r:number,arc:number)=>dist<r+.4&&this.dir.angleTo(to.clone().normalize())<arc/2+.1;
-  if(m.type==='bite'){if(inSector(m.range,m.arc??1.6)&&!ctx.invuln())ctx.damagePlayer(m.dmg+rnd(0,3),this.pos,true);L.mandibles?.forEach((mm,i)=>mm.rotation.z=(i?1:-1)*.5);if(L.arms)L.arms[0].rotation.x=-1.6;}
-  if(m.type==='sweep'){L.body.rotation.y=.6;ctx.vfx.decal(this.pos.clone().addScaledVector(this.dir,1.2),'#ffae3a',m.range,.4);ctx.vfx.shake=Math.max(ctx.vfx.shake,.2);if(inSector(m.range,m.arc??2.2)&&!ctx.invuln())ctx.damagePlayer(m.dmg,this.pos,true);}
-  if(m.type==='breath'){if(inSector(m.range,m.arc??.9)&&!ctx.invuln()){ctx.damagePlayer(m.dmg,this.pos);}}
+  // a strike lands on whoever stands in it: the hero, and the tamer's beast
+  const inSector=(r:number,arc:number)=>(q:T.Vector3)=>{const v=new T.Vector3(q.x-this.pos.x,0,q.z-this.pos.z),l=v.length();return l<r+.4&&(l<1e-4||this.dir.angleTo(v.normalize())<arc/2+.1);};
+  if(m.type==='bite'){strike(ctx,inSector(m.range,m.arc??1.6),m.dmg+rnd(0,3),this.pos,true);L.mandibles?.forEach((mm,i)=>mm.rotation.z=(i?1:-1)*.5);if(L.arms)L.arms[0].rotation.x=-1.6;}
+  if(m.type==='sweep'){L.body.rotation.y=.6;ctx.vfx.decal(this.pos.clone().addScaledVector(this.dir,1.2),'#ffae3a',m.range,.4);ctx.vfx.shake=Math.max(ctx.vfx.shake,.2);strike(ctx,inSector(m.range,m.arc??2.2),m.dmg,this.pos,true);}
+  if(m.type==='breath')strike(ctx,inSector(m.range,m.arc??.9),m.dmg,this.pos);
   if(m.type==='slam'){L.body.position.y=-.1;L.arms?.forEach(a=>a.rotation.x=.3);ctx.vfx.shake=Math.max(ctx.vfx.shake,.4);ctx.vfx.decal(this.pos.clone(),'#ffae3a',m.radius!,.5,1);
    for(let i=0;i<10;i++)ctx.vfx.shard(this.pos.clone().setY(.3),tmp.set(rnd(-1,1),rnd(.8,1.6),rnd(-1,1)).normalize().multiplyScalar(rnd(4,8)),1.2);
    ctx.vfx.puff({pos:this.pos.clone().setY(.4),n:16,speed:[1.5,4],up:.2,life:[.7,1.2],size:[.8,2],c0:'#7a6448',c1:'#3a3028',a:[.5,0],drag:2,spread:m.radius!*.5});
-   if(dist<m.radius!+.3&&!ctx.invuln())ctx.damagePlayer(m.dmg,this.pos,true);}
+   strike(ctx,q=>Math.hypot(q.x-this.pos.x,q.z-this.pos.z)<m.radius!+.3,m.dmg,this.pos,true);}
   if(m.type==='spit')this.shoot(ctx,this.dir,m);
   if(m.type==='fan'){const n=m.count??3;for(let i=0;i<n;i++){const a=(i-(n-1)/2)*.32;const d=this.dir.clone().applyAxisAngle(UP,a);this.shoot(ctx,d,m);}}
   if(m.type==='lob')for(const p of this.targets)this.lob(ctx,p,m);
   if(m.type==='marks')for(const p of this.targets){ctx.vfx.field('energy',p,m.radius!*.8);for(let i=0;i<6;i++)ctx.vfx.shard(p.clone().setY(.2),tmp.set(rnd(-1,1),rnd(1,2),rnd(-1,1)).normalize().multiplyScalar(rnd(2,5)),.8);
-   if(Math.hypot(p.x-ctx.player.x,p.z-ctx.player.z)<m.radius!&&!ctx.invuln())ctx.damagePlayer(m.dmg,p);}
+   strike(ctx,q=>Math.hypot(p.x-q.x,p.z-q.z)<m.radius!,m.dmg,p);}
   if(m.type==='burrow'){const p=this.targets[Math.min(this.emerge,this.targets.length-1)]??this.pos.clone();this.pos.set(p.x,0,p.z);this.net.x=p.x;this.net.z=p.z;this.hidden=0;ctx.vfx.shake=.45;
    for(let i=0;i<14;i++)ctx.vfx.shard(p.clone().setY(.3),tmp.set(rnd(-1,1),rnd(1,2),rnd(-1,1)).normalize().multiplyScalar(rnd(4,8)),1.3);
    ctx.vfx.puff({pos:p.clone().setY(.5),n:20,speed:[1.5,4],up:.3,life:[.8,1.4],size:[.8,2.2],c0:'#a08a62',c1:'#5a4a32',a:[.6,0],drag:2,spread:1});
-   for(const q of this.targets)if(Math.hypot(q.x-ctx.player.x,q.z-ctx.player.z)<m.radius!&&q===p&&!ctx.invuln())ctx.damagePlayer(m.dmg,p);}
+   strike(ctx,q=>Math.hypot(p.x-q.x,p.z-q.z)<m.radius!,m.dmg,p);}
  }
  private toRecover(){this.state='recover';this.timer=this.mv.recover;this.vel.multiplyScalar(.2);this.look.body.position.y=Math.max(0,this.look.body.position.y);this.look.mandibles?.forEach((m,i)=>m.rotation.z=(i?1:-1)*.5);}
  // crossfade the model's clip for a motion (attack and death play once and hold)
@@ -778,6 +782,11 @@ export class Creature{
  }
  dispose(){this.clearTele();this.g.removeFromParent();}
 }
+// a creature's blow or shot lands on the hero (unless untouchable) and on the tamer's beast, each if it is inside
+function strike(ctx:Ctx,inside:(q:T.Vector3)=>boolean,d:number,from:T.Vector3,close=false){
+ if(inside(ctx.player)&&!ctx.invuln())ctx.damagePlayer(d,from,close);
+ const b=ctx.beast?.();if(b&&inside(b.p))ctx.hurtBeast?.(d,from,close);
+}
 // creature projectiles: globs blocked by rocks/props, lobbed magma that bursts where announced
 export function updateSpits(dt:number,ctx:Ctx){
  const cols=ctx.colliders();
@@ -785,12 +794,12 @@ export function updateSpits(dt:number,ctx:Ctx){
   const s=shots[i],p=s.m.position;let end=false;
   if(s.arc){const a=s.arc;a.t+=dt;const k=Math.min(1,a.t/a.dur);p.lerpVectors(a.from,a.to,k);p.y=a.from.y*(1-k)+Math.sin(k*Math.PI)*4;s.m.rotation.x+=dt*8;
    ctx.vfx.fire.add({p,kind:1,w:.7,h:.7,life:.12,grow:-.3});
-   if(k>=1){end=true;ctx.sfx?.('fire',p);ctx.vfx.impact('fire',p,UP);ctx.vfx.scorch(p,a.r,1.6);ctx.vfx.shake=Math.max(ctx.vfx.shake,.15);if(Math.hypot(p.x-ctx.player.x,p.z-ctx.player.z)<a.r&&!ctx.invuln())ctx.damagePlayer(s.dmg,p);}}
+   if(k>=1){end=true;ctx.sfx?.('fire',p);ctx.vfx.impact('fire',p,UP);ctx.vfx.scorch(p,a.r,1.6);ctx.vfx.shake=Math.max(ctx.vfx.shake,.15);strike(ctx,q=>Math.hypot(p.x-q.x,p.z-q.z)<a.r,s.dmg,p);}}
   else{
    p.addScaledVector(s.v,dt);s.life-=dt;end=s.life<=0;
    ctx.vfx.emit({pos:p,n:1,dir:s.v.clone().negate(),cone:.4,speed:[.3,1],life:[.25,.4],size:[.12,.03],c0:'#ffffff',c1:s.color,a:[.9,0],grav:3});
    for(const c of cols)if(Math.hypot(p.x-c.x,p.z-c.z)<c.r){end=true;break;}
-   if(!end&&Math.hypot(p.x-ctx.player.x,p.z-ctx.player.z)<.55){end=true;if(!ctx.invuln())ctx.damagePlayer(s.dmg,p);}
+   if(!end){const t=(q:T.Vector3)=>Math.hypot(p.x-q.x,p.z-q.z)<.55,b=ctx.beast?.();if(t(ctx.player)||(b&&t(b.p))){end=true;strike(ctx,t,s.dmg,p);}}
    if(end){ctx.vfx.emit({pos:p,n:18,speed:[1.5,4],up:.6,life:[.3,.6],size:[.14,.04],c0:'#ffffff',c1:s.color,a:[1,0],grav:9});ctx.vfx.decal(p,s.color,.7,.6);}
   }
   if(end){s.m.removeFromParent();s.m.geometry.dispose();(s.m.material as T.Material).dispose();shots.splice(i,1);}
