@@ -45,7 +45,7 @@ O atlas do 2D (`public/assets/base/dante-expedition-atlas.webp`) tem 16 áreas n
 | Nara, Lia e Ivo com serviços (cofre, enfermaria, oficina) | Iguais, com as regras do 2D | ✓ igual |
 | Elisa e Tio Gui no acampamento | Mesmas falas | ✓ igual |
 | Mara e Choco, a segunda equipe | — | ✗ falta: chegam com `settle-arrivals` |
-| Coop de 2 a 4 jogadores (protocolo 16) | Salas do 3D por código ou link: os jogadores se veem e veem os equipamentos uns dos outros | ◐ primeiro passo |
+| Coop de 2 a 4 jogadores (protocolo 16) | Salas do 3D por código ou link: os jogadores se veem, veem os ataques e as feras uns dos outros e enfrentam as mesmas criaturas e guardião na região | ◐ segundo passo (missões ainda individuais) |
 
 ## 3. O que entrou nesta etapa
 

@@ -13,7 +13,7 @@ import {BIOMES,BIOME_ORDER,type BiomeId} from './biomes';
 import {Npc,CAMP} from './camp';
 import {Journal,MISSIONS,EXPEDITIONS,ALL_MISSIONS,NPCS,NPC_INFO,missionById,type Goal,type NpcId,type Mission} from './missions';
 import {ART_NAMES,ART_COLORS,type Art} from './expeditions';
-import {Net,type Profile,type NetEvent,type PetState} from './net';
+import {Net,type Profile,type NetEvent,type PetState,type Mobs,type MobDef,type MobEvent,type MobRow,type Ask} from './net';
 import {Gear,REGION_LOOT,GOAL_XP,POTION_HEAL,POTION_CD,type Stats} from './gear';
 import {gearKey} from './save';
 import type {Armour} from './outfit';
@@ -62,7 +62,16 @@ const enemies:Enemy[]=[];let spawnT=0;
 const ctx:Ctx={scene:world.scene,get vfx(){return vfx;},player:pos,playerOk:()=>mode==='play'&&!dead,invuln:()=>now()<invulnUntil||dead,
  damagePlayer:(d,from)=>damage(d,from),collide:(p,r)=>world.collide(p,r),colliders:()=>world.colliders,popText,
  sfx:(n,p)=>sfx(n as Sfx,p),
- onKill:(c)=>{kills++;reward(c);if(c.boss){bossDown(c);}else biomeKills++;hud();},onHit:(c,quiet)=>{if(!quiet)sfx('hit',c.pos);if(cls()==='xenobinder'&&!quiet)mana=Math.min(100,mana+6);},others:enemies,power:()=>1+gstats.damage} as Ctx;
+ // in a room everyone near the fight gets their own experience and loot
+ onKill:(c)=>{
+  // a creature that changes keeper while it falls is never paid twice
+  const again=!!c.netId&&paid.has(c.netId);if(c.netId)paid.add(c.netId);
+  if(!again){kills++;if(c.boss||!net.on||Math.hypot(c.pos.x-pos.x,c.pos.z-pos.z)<35)reward(c);if(c.boss)bossDown(c);else biomeKills++;}else if(c===boss)bossDown(c);
+  killLog.push([c.netId,c.kind,again?'repetido':'pago']);if(c.netId&&sharing())mobEvents.push({k:'die',i:c.netId});hud();},
+ prey:(from:T.Vector3)=>preyFor(from),
+ onWind:(c:Creature,mv:number,t:T.Vector3[],g:number)=>{if(c.netId&&sharing())mobEvents.push({k:'wind',i:c.netId,m:mv,x:r2(c.pos.x),z:r2(c.pos.z),h:r2(c.heading),g,t:t.flatMap(p=>[r2(p.x),r2(p.z)])});},
+ onRemoteHit:(c:Creature,d:number,from:T.Vector3,push:number,quiet:boolean,slow:number)=>{asks.push({k:'hit',i:c.netId,d:r2(d),x:r2(from.x),z:r2(from.z),p:push,q:quiet?1:0,s:r2(slow)});},
+onHit:(c,quiet)=>{if(!quiet)sfx('hit',c.pos);if(cls()==='xenobinder'&&!quiet)mana=Math.min(100,mana+6);},others:enemies,power:()=>1+gstats.damage} as Ctx;
 Creature.ctx=ctx;
 // residents of the region live in fixed habitats (as in the 2D maps): the same groups at the same places on every
 // visit; a cleared habitat is renewed after a while, only when the player is far from it
@@ -75,22 +84,26 @@ function spawnHab(h:Hab){
 }
 function populate(){habs=world.habitats.map(h=>({...h,alive:[],clearedAt:-1}));for(const h of habs)spawnHab(h);}
 function renewHabitats(){
+  if(following())return;   // the keeper of the region renews them
   const n=now();
   for(const h of habs){if(h.alive.some(e=>e.state!=='dead'))continue;if(h.clearedAt<0){h.clearedAt=n;continue;}
-   if(n-h.clearedAt>HAB_RENEW&&Math.hypot(pos.x-h.x,pos.z-h.z)>HAB_SAFE)spawnHab(h);}
+   if(n-h.clearedAt>HAB_RENEW&&Math.hypot(pos.x-h.x,pos.z-h.z)>HAB_SAFE&&![...peers.values()].some(p=>p.biome===world.biome&&Math.hypot(p.x-h.x,p.z-h.z)<HAB_SAFE))spawnHab(h);}
 }
 // region bosses wake after enough kills in their region
 let biomeKills=0,boss:Creature|null=null,bossBeaten=false;
 function bossDown(c:Creature){bossBeaten=true;boss=null;const was=nextOpen();journal.beat(c.kind);sealPortals();renderBiomes();if(!was&&nextOpen())later(3,()=>toast(`O portal norte se abriu: ${BIOMES[BIOME_ORDER[BIOME_ORDER.indexOf(world.biome)+1]].name}`));for(const g of journal.open())if(g.kind==='boss'&&g.boss===c.kind)goalDone(g);sound.music(world.biome);banner(`${c.name} foi derrotado`);$('bossbar').classList.remove('on');}
 function banner(text:string){const b=$('banner');b.textContent=text;b.classList.remove('on');void b.offsetWidth;b.classList.add('on');}
+function wakeBoss(x:number,z:number){const B=BIOMES[world.biome];if(!B.boss||boss)return;const a=Math.random()*6.28,arena=world.biome==='domain';
+  const c=new Creature(B.boss,arena?0:x+Math.cos(a)*16,arena?0:z+Math.sin(a)*16,world.scene);world.collide(c.pos,c.radius);enemies.push(c);presentBoss(c);}
+function presentBoss(c:Creature){boss=c;banner(`${c.name} desperta`);sound.music(c.kind);sfx('roar');$('bossname').textContent=c.name;$('bossbar').classList.add('on');}
 function updateEnemies(dt:number,now:number){
   const B=BIOMES[world.biome];
-  if(mode==='play'&&B.boss&&!boss&&!bossBeaten&&(biomeKills>=(B.bossAfter??10)||journal.bossCalled(world.biome))&&spawnT<=0){const a=Math.random()*6.28,arena=world.biome==='domain';boss=new Creature(B.boss,arena?0:pos.x+Math.cos(a)*16,arena?0:pos.z+Math.sin(a)*16,world.scene);world.collide(boss.pos,boss.radius);enemies.push(boss);banner(`${boss.name} desperta`);sound.music(B.boss);sfx('roar');$('bossname').textContent=boss.name;$('bossbar').classList.add('on');}
+  if(mode==='play'&&B.boss&&!boss&&!bossBeaten&&(biomeKills>=(B.bossAfter??10)||journal.bossCalled(world.biome))&&spawnT<=0){if(following()){if(synced){asks.push({k:'boss',x:r2(pos.x),z:r2(pos.z)});spawnT=3;}}else wakeBoss(pos.x,pos.z);}
   if(boss)$('bossfill').style.width=Math.max(0,boss.hp/boss.spec.hp*100)+'%';
   spawnT-=dt;if(mode==='play')renewHabitats();
   updatePortals();
   for(let i=enemies.length-1;i>=0;i--){const e=enemies[i];e.update(dt,now,ctx);e.g.visible=fixedCam!==null||Math.hypot(e.pos.x-pos.x,e.pos.z-pos.z)<(e.boss?45:30);if(world.biome==='camp'&&e.state!=='dead'){const d=Math.hypot(e.pos.x,e.pos.z);if(d<19&&d>.01){e.pos.x*=19/d;e.pos.z*=19/d;}}if(e.gone)enemies.splice(i,1);}
-  updateSpits(dt,ctx);tickTele(dt);
+  updateSpits(dt,ctx);tickTele(dt);updateSharing(dt);
 }
 
 // ---------- projectiles & fx ----------
@@ -115,8 +128,9 @@ function updateFx(dt:number){
    const p=projs[i];p.o.position.addScaledVector(p.v,dt);p.life-=dt;let hit:Enemy|null=null;
    p.o.position.y+=(1.15-p.o.position.y)*Math.min(1,dt*4);
    vfx.trail(p.kind,p.o,p.v,dt);
-   if(!p.ghost)for(const e of enemies)if(e.state!=='dead'&&Math.hypot(e.pos.x-p.o.position.x,e.pos.z-p.o.position.z)<e.radius+.25){hit=e;break;}
-   if(hit){const IMP:Record<string,Sfx>={pulse:'hit',fire:'fire',water:'water',earth:'earth',energy:'energy',filament:'bite'};sfx(IMP[p.kind],p.o.position);applyHit(hit,p.dmg,p.o.position.clone().addScaledVector(p.v,-.05),p.elem);if(p.mark)hit.markUntil=now()+2.2;
+   // another player's shot stops at the shared creatures; its damage is counted by the game that fired it
+   if(!p.ghost||following()||sharing())for(const e of enemies)if(e.state!=='dead'&&Math.hypot(e.pos.x-p.o.position.x,e.pos.z-p.o.position.z)<e.radius+.25){hit=e;break;}
+   if(hit&&!p.ghost){const IMP:Record<string,Sfx>={pulse:'hit',fire:'fire',water:'water',earth:'earth',energy:'energy',filament:'bite'};sfx(IMP[p.kind],p.o.position);applyHit(hit,p.dmg,p.o.position.clone().addScaledVector(p.v,-.05),p.elem);if(p.mark)hit.markUntil=now()+2.2;
     if(p.burst){const c=p.o.position.clone().setY(0);vfx.field('water',c,p.burst.r);vfx.decal(c,'#a8f0ff',p.burst.r,.6,1);vfx.shake=Math.max(vfx.shake,.2);for(const e of enemies)if(e!==hit&&e.state!=='dead'&&Math.hypot(e.pos.x-c.x,e.pos.z-c.z)<p.burst.r+e.radius*.5)applyHit(e,p.burst.dmg,c,'water');}}
    if(hit||p.life<=0){if(hit||p.kind!=='pulse')vfx.impact(p.kind,p.o.position,p.v.clone().normalize());dispose(p.o);projs.splice(i,1);}
   }
@@ -170,7 +184,7 @@ function applyHit(e:Enemy,dmg:number,from:T.Vector3,elem?:Element,color='#ffd27a
   if(!elem){e.hit(dmg,from,color);return;}
   if(elem==='energy')e.hit(dmg*1.25,from,ELEMENT_COLORS.energy);
   else if(elem==='fire'){e.hit(dmg,from,ELEMENT_COLORS.fire);e.burnUntil=now()+2.2;}
-  else if(elem==='water'){e.hit(dmg*.9,from,ELEMENT_COLORS.water);e.slowUntil=now()+2.6;}
+  else if(elem==='water'){e.slowUntil=now()+2.6;e.hit(dmg*.9,from,ELEMENT_COLORS.water);}
   else e.hit(dmg,from,ELEMENT_COLORS.earth,false,12);
 }
 const fwd=()=>new T.Vector3(Math.sin(heading),0,Math.cos(heading));
@@ -568,7 +582,7 @@ let fading=false;
 function goBiome(id:BiomeId,from:0|1|-1=0){
   if(from&&!fading){fading=true;const f=$('fade');f.classList.add('on');setTimeout(()=>{goBiome(id,from);fading=true;setTimeout(()=>{f.classList.remove('on');fading=false;},60);},380);return;}
   collectDrops();world.setBiome(id);sealPortals();if(from)sfx('portal');if(mode==='play'){sound.music(id);sound.ambient(id);}vfx.clearEmitters();for(const f of world.flameSpots)vfx.campfire(f.p,f.s);
-  for(const e of enemies)e.dispose();enemies.length=0;clearShots();boss=null;bossBeaten=false;biomeKills=0;$('bossbar').classList.remove('on');populate();
+  for(const e of enemies)e.dispose();enemies.length=0;clearShots();boss=null;bossBeaten=false;biomeKills=0;$('bossbar').classList.remove('on');populate();synced=false;paid.clear();asks.length=0;mobEvents.length=0;fullT=0;
   placeSites();if(id==='springs'&&journal.goals.has('shelter-built'))settle();guarded.clear();pos.set(0,0,from===1?ARENA-10:from===-1?-ARENA+10:0);heading=from===-1?0:Math.PI;portalLock=now()+2;scan=null;refreshMarkers();if(pet)pet.g.position.set(pos.x+1.2,0,pos.z+1);spawnT=2;banner(BIOMES[id].name);renderBiomes();
 }
 // touch devices: left thumb joystick to walk, right-hand buttons; the skill button can be dragged to aim
@@ -632,7 +646,7 @@ const closeModal=()=>{$('modal').classList.remove('on');$('modal').classList.rem
 $('mclose').onclick=closeModal;
 $('modal').addEventListener('pointerdown',e=>{if(e.target===$('modal'))closeModal();});
 function firstHelp(){try{if(localStorage.getItem('dante3d.help'))return;localStorage.setItem('dante3d.help','1');}catch{/* ignore */}openModal('help');}
-$('respawn').onclick=()=>{document.body.classList.remove('dead');dead=false;hp=hpMax;mana=100;pos.set(0,0,0);hero.play('Idle_Loop',{fade:.2});if(pet)pet.g.position.set(1.2,0,1);for(const e of enemies)e.dispose();enemies.length=0;populate();hud();};
+$('respawn').onclick=()=>{document.body.classList.remove('dead');dead=false;hp=hpMax;mana=100;pos.set(0,0,0);hero.play('Idle_Loop',{fade:.2});if(pet)pet.g.position.set(1.2,0,1);if(!following()&&!sharing()){for(const e of enemies)e.dispose();enemies.length=0;populate();}hud();};
 document.body.classList.add('creator');
 
 // ---------- the arrival film and the Atlas of Dante (both from the 2D) ----------
@@ -670,14 +684,14 @@ $('mapbtn').onclick=()=>openAtlas();
 // ---------- playing together online (net.ts, server/relay3d.mjs) ----------
 // The others in the room are drawn by this game: their character, equipment and animation, where they are, when they
 // are in the same region. Each player keeps their own progress, missions and backpack.
-interface Peer{id:string;profile:Profile;char:Character;ready:boolean;biome:BiomeId|'';x:number;z:number;h:number;anim:string;hp:number;label:HTMLDivElement;seen:boolean;pet:Pet|null;ps:PetState|null;spinUntil:number}
+interface Peer{id:string;profile:Profile;char:Character;ready:boolean;biome:BiomeId|'';x:number;z:number;h:number;anim:string;hp:number;label:HTMLDivElement;seen:boolean;at:number;spot:T.Vector3;pet:Pet|null;ps:PetState|null;spinUntil:number}
 const peers=new Map<string,Peer>();
 const peerBox=document.createElement('div');peerBox.id='peers';document.body.appendChild(peerBox);
 const myProfile=():Profile=>({name:heroName()||'Explorador',cls:cls(),look:{...look},armour:wornArmour(gear),pet:petId,level:gear.level});
 async function addPeer(id:string,p:Profile){
   dropPeer(id);
   const char=new Character(),label=document.createElement('div');label.className='peer';peerBox.appendChild(label);
-  const peer:Peer={id,profile:p,char,ready:false,biome:'',x:0,z:0,h:0,anim:'Idle_Loop',hp:1,label,seen:false,pet:null,ps:null,spinUntil:0};peers.set(id,peer);renderRoomChip();
+  const peer:Peer={id,profile:p,char,ready:false,biome:'',x:0,z:0,h:0,anim:'Idle_Loop',hp:1,label,seen:false,at:0,spot:new T.Vector3(),pet:null,ps:null,spinUntil:0};peers.set(id,peer);renderRoomChip();
   char.root.visible=false;world.scene.add(char.root);
   try{await char.setSex(p.look.sex==='female'?'female':'male');char.setArmour(p.armour??{});char.apply({...DEFAULT_LOOK,...p.look});await char.setWeapon(p.look.weapon??DEFAULT_LOOK.weapon);peer.ready=peers.get(id)===peer;}
   catch{/* a model that fails to load leaves only the name */}
@@ -692,13 +706,101 @@ const net=new Net({
   joined:(id,p)=>{void addPeer(id,p);toast(`${p.name} entrou na sala`);sfx('ui');if(coopShown())openCoop();},
   profile:peerProfile,
   left:id=>{const p=peers.get(id);if(p)toast(`${p.profile.name} saiu da sala`);dropPeer(id);if(coopShown())openCoop();},
-  state:(id,s)=>{const p=peers.get(id);if(!p)return;if(p.biome!==s.b)p.seen=false;p.biome=s.b;p.x=s.x;p.z=s.z;p.h=s.h;p.anim=s.a;p.hp=s.hp;p.ps=s.p??null;},
+  state:(id,s)=>{const p=peers.get(id);if(!p)return;if(p.biome!==s.b)p.seen=false;p.biome=s.b;p.x=s.x;p.z=s.z;p.h=s.h;p.anim=s.a;p.hp=s.hp;p.ps=s.p??null;p.at=performance.now();},
   event:(id,e)=>peerEvent(id,e),
   error:text=>{coopError=text;toast(text);if(coopShown())openCoop();},
-  closed:()=>{for(const id of [...peers.keys()])dropPeer(id);toast('Você saiu da sala');renderRoomChip();},
+  closed:()=>{for(const id of [...peers.keys()])dropPeer(id);stopSharing();toast('Você saiu da sala');renderRoomChip();},
+  keeper:(b,id)=>{if(id)keepers.set(b,id);else keepers.delete(b);if(b===world.biome)keeperChanged();},
+  mobs:(id,m)=>applyMobs(id,m),
+  ask:(id,a)=>answer(id,a),
   slow:()=>toast('Acordando o servidor de salas · pode levar até um minuto'),
 });
 let coopError='';
+// ---------- shared creatures: one game keeps the creatures of a region, the others in it follow ----------
+const r2=(v:number)=>Math.round(v*100)/100;
+const keepers=new Map<string,string>(),asks:Ask[]=[],mobEvents:MobEvent[]=[];
+let synced=false,nextMob=1,mobT=0,fullT=0,wasFollowing=false;
+const paid=new Set<number>(),killLog:[number,string,string][]=[];
+document.addEventListener('visibilitychange',()=>{if(document.hidden)net.away();});
+const keeperId=()=>net.on?keepers.get(world.biome)??'':'';
+const following=()=>{const k=keeperId();return !!k&&k!==net.id;};
+const company=()=>[...peers.values()].some(p=>p.biome===world.biome);
+const sharing=()=>net.on&&keeperId()===net.id&&company();
+const STATES=['idle','chase','return'] as const;
+// whom a creature hunts: the nearest standing explorer of the region (only the keeper's game asks)
+const preyOut={p:pos as T.Vector3,ok:false};
+function preyFor(from:T.Vector3){
+  preyOut.p=pos;preyOut.ok=mode==='play'&&!dead;
+  if(!sharing())return preyOut;
+  let bd=preyOut.ok?Math.hypot(pos.x-from.x,pos.z-from.z):1e9;const t=performance.now();
+  for(const p of peers.values()){if(p.biome!==world.biome||p.hp<=0||t-p.at>5000)continue;const d=Math.hypot(p.x-from.x,p.z-from.z);if(d<bd){bd=d;preyOut.p=p.spot.set(p.x,0,p.z);preyOut.ok=true;}}
+  return preyOut;
+}
+function keeperChanged(){
+  const f=following();
+  if(!f&&wasFollowing)adoptMobs();
+  if(f&&!wasFollowing)synced=false;
+  if(!f)fullT=0;
+  wasFollowing=f;
+}
+// this game takes the creatures over where they are (the keeper left the region or the room)
+function adoptMobs(){
+  for(const e of enemies){if(e.puppet)e.adopt();nextMob=Math.max(nextMob,e.netId+1);}
+  for(const h of habs){h.alive=enemies.filter(e=>e.habitat===h.id&&e.state!=='dead');h.clearedAt=h.alive.length?-1:now();}
+  asks.length=0;synced=false;wasFollowing=false;
+}
+function stopSharing(){keepers.clear();if(wasFollowing||enemies.some(e=>e.puppet))adoptMobs();mobEvents.length=0;}
+function dropMob(e:Creature){if(e===boss){boss=null;$('bossbar').classList.remove('on');sound.music(world.biome);}e.dispose();const i=enemies.indexOf(e);if(i>=0)enemies.splice(i,1);}
+function applyMobs(id:string,m:Mobs){
+  if(id!==keeperId()||!following()||mode!=='play')return;
+  wasFollowing=true;
+  const by=new Map<number,Creature>();for(const e of enemies)if(e.netId&&(e.puppet||m.d))by.set(e.netId,e);
+  if(m.d){ // complete list: what is not in it does not exist in the keeper's game
+   const at=new Map(m.l.map(r=>[r[0],r]));const keep=new Set<Creature>();
+   for(const [i,kind,hab,hx,hz] of m.d as MobDef[]){
+    nextMob=Math.max(nextMob,i+1);
+    const r=at.get(i);if(!r||!(kind in SPECIES))continue;let c=by.get(i);
+    if(c&&(c.kind!==kind||c.state==='dead')){if(c.state==='dead'){keep.add(c);continue;}c=undefined;}
+    if(!c){c=new Creature(kind as SpeciesId,r[1],r[2],world.scene);c.netId=i;c.heading=r[3];enemies.push(c);by.set(i,c);}
+    if(!c.puppet){c.puppet=true;c.net.x=c.pos.x;c.net.z=c.pos.z;}
+    c.habitat=hab;c.home.set(hx,0,hz);keep.add(c);
+    if(c.boss&&boss!==c){if(boss&&!keep.has(boss))dropMob(boss);presentBoss(c);}
+   }
+   for(const e of [...enemies])if(!keep.has(e)&&e.state!=='dead')dropMob(e);
+   synced=true;
+  }
+  if(!synced)return;
+  for(const r of m.l){const c=by.get(r[0]);if(!c||!c.puppet||c.state==='dead')continue;c.follow(r[1],r[2],r[3],STATES[r[4]]??'chase',r[5]);if(r[6]&1)c.slowFor(.4);if(r[6]&2)c.enrage();}
+  for(const e of m.e??[]){const c=by.get(e.i);if(!c||!c.puppet)continue;
+   if(e.k==='die')c.fall();
+   else{const t:T.Vector3[]=[];for(let i=0;i+1<(e.t?.length??0);i+=2)t.push(new T.Vector3(e.t![i],0,e.t![i+1]));c.windup(e.m??0,e.x??c.pos.x,e.z??c.pos.z,e.h??c.heading,t,e.g??0);}}
+}
+// the keeper's game answers the others of the region
+function answer(id:string,list:Ask[]){
+  if(keeperId()!==net.id||mode!=='play'||peers.get(id)?.biome!==world.biome)return;
+  for(const a of list){
+   if(a.k==='hit'){const c=enemies.find(e=>e.netId===a.i);if(!c||c.state==='dead')continue;if(a.s)c.slowFor(a.s);c.hit(a.d??0,new T.Vector3(a.x,0,a.z),'#b8c4c8',!!a.q,a.p??5,true);}
+   else if(a.k==='boss')wakeBoss(a.x,a.z);
+   else if(a.k==='spawn'&&a.w&&a.w in SPECIES&&!(SPECIES[a.w as SpeciesId] as {boss?:boolean}).boss&&enemies.length<70){const e=new Creature(a.w as SpeciesId,a.x,a.z,world.scene);world.collide(e.pos,e.radius);e.home.copy(e.pos);enemies.push(e);}
+  }
+}
+function updateSharing(dt:number){
+  if(!net.on){asks.length=0;mobEvents.length=0;return;}
+  if(following()){mobEvents.length=0;while(asks.length)net.ask(asks.splice(0,24));return;}
+  asks.length=0;
+  if(!sharing()||mode!=='play'){mobEvents.length=0;fullT=0;return;}
+  mobT-=dt;fullT-=dt;
+  for(const e of enemies)if(!e.netId&&e.state!=='dead'){e.netId=nextMob++;fullT=0;}
+  if(mobT>0&&fullT>0&&!mobEvents.length)return;
+  const full=fullT<=0;if(full)fullT=1.2;if(mobT<=0||full)mobT=.14;
+  const l:MobRow[]=[],d:MobDef[]=[];
+  for(const e of enemies){if(e.state==='dead')continue;
+   if(!full&&e.state==='idle'&&Math.hypot(e.pos.x-e.sent.x,e.pos.z-e.sent.z)<.12)continue;
+   e.sent.x=e.pos.x;e.sent.z=e.pos.z;
+   l.push([e.netId,r2(e.pos.x),r2(e.pos.z),r2(e.heading),e.state==='idle'?0:e.state==='return'?2:1,Math.round(e.hp*10)/10,(e.slowed?1:0)|(e.phase===2?2:0)]);
+   if(full)d.push([e.netId,e.kind,e.habitat,r2(e.home.x),r2(e.home.z)]);}
+  net.mobs({l,...(full?{d}:{}),...(mobEvents.length?{e:mobEvents.splice(0,24)}:{})});
+}
 function updatePeers(dt:number){
   if(!peers.size)return;
   const show=mode==='play',covered=$('modal').classList.contains('on');
@@ -719,7 +821,9 @@ function updatePeers(dt:number){
   }
 }
 function sendState(){if(!net.on||mode!=='play')return;const g=pet?.g;
-  net.state({x:pos.x,z:pos.z,h:hero.model?.rotation.y??0,a:hero.currentName||'Idle_Loop',b:world.biome,hp:dead?0:hp/Math.max(1,hpMax),p:g?{x:g.position.x,z:g.position.z,h:g.rotation.y,y:g.position.y,a:pet!.look?.cur??'idle'}:undefined},time);}
+  net.state({x:pos.x,z:pos.z,h:hero.model?.rotation.y??0,a:hero.currentName||'Idle_Loop',b:world.biome,hp:dead?0:hp/Math.max(1,hpMax),p:g?{x:g.position.x,z:g.position.z,h:g.rotation.y,y:g.position.y,a:pet!.look?.cur??'idle'}:undefined},performance.now()/1000);}
+// counted on the real clock and repeated even when frames are slow: a slow device keeps its creatures instead of losing them
+setInterval(sendState,700);
 // the beast of another tamer: the same creature, following what its owner's game says
 const PET_MOTIONS=new Set<string>(['idle','move','run','attack','hit','jump']);
 function syncPeerPet(p:Peer,dt:number){
@@ -759,10 +863,10 @@ function openCoop(){
    const link=`${location.origin}${location.pathname}?sala=${net.code}`;
    body.innerHTML=`<p class="note">Passe o código ou o link para até três amigos. Cada um joga com o próprio personagem e guarda o próprio progresso; vocês se veem na mesma região.</p><div class="roomcode">${net.code}</div><p class="roomlink"><input readonly value="${link}"><button id="c-copy">Copiar link</button></p>`+
     `<ul class="members"><li><b>${heroName()||'Você'}</b> · ${kit().name} · Nv ${gear.level} · ${BIOMES[world.biome].name} <em>você</em></li>${[...peers.values()].map(p=>`<li><b>${p.profile.name.replace(/</g,'')}</b> · ${CLASSES[p.profile.cls as ClassId]?.name??''} · Nv ${p.profile.level} · ${p.biome?BIOMES[p.biome].name:'chegando…'}</li>`).join('')}</ul>`+
-    `<p class="note">Nesta etapa os jogadores se veem andando, lutando e equipados. Inimigos, saque e missões ainda são de cada um (próximo passo do coop).</p><button class="act" id="c-leave">Sair da sala</button>`;
+    `<p class="note">Na mesma região vocês enfrentam as mesmas criaturas e o mesmo guardião. Experiência, saque e missões são de cada um.</p><button class="act" id="c-leave">Sair da sala</button>`;
    m.classList.add('on');
    $('c-copy').onclick=()=>{void navigator.clipboard?.writeText(link).then(()=>toast('Link copiado'),()=>{});(body.querySelector('.roomlink input') as HTMLInputElement).select();};
-   $('c-leave').onclick=()=>{net.close();for(const id of [...peers.keys()])dropPeer(id);renderRoomChip();openCoop();};
+   $('c-leave').onclick=()=>{net.close();stopSharing();for(const id of [...peers.keys()])dropPeer(id);renderRoomChip();openCoop();};
    return;
   }
   body.innerHTML=`<p class="note">Jogue com até quatro exploradores, cada um com o próprio personagem. Crie uma sala e passe o código, ou entre com o código de um amigo.</p>${coopError?`<p class="warn">${coopError}</p>`:''}`+
@@ -870,7 +974,8 @@ function updateGuards(){
   for(const g of journal.open()){if(!g.finding||g.biome!==world.biome||guarded.has(g.id))continue;
    if(Math.hypot(g.x-pos.x,g.z-pos.z)>17)continue;guarded.add(g.id);
    for(let i=0;i<2;i++){let x=Math.random(),k=mix[0][0];for(const [kk,w] of mix){if(x<w){k=kk;break;}x-=w;}
-    const a=i*3.1+Math.random(),e=new Creature(k,g.x+Math.cos(a)*3.2,g.z+Math.sin(a)*3.2,world.scene);world.collide(e.pos,e.radius);e.home.copy(e.pos);e.heading=Math.random()*6.28;enemies.push(e);}
+    const a=i*3.1+Math.random();if(following()){asks.push({k:'spawn',w:k,x:r2(g.x+Math.cos(a)*3.2),z:r2(g.z+Math.sin(a)*3.2)});continue;}
+    const e=new Creature(k,g.x+Math.cos(a)*3.2,g.z+Math.sin(a)*3.2,world.scene);world.collide(e.pos,e.radius);e.home.copy(e.pos);e.heading=Math.random()*6.28;enemies.push(e);}
   }
 }
 // beast pen: the Domador trades the companion that goes on expedition
@@ -1285,7 +1390,7 @@ function frame(){
   requestAnimationFrame(frame);
 })();
 // QA hooks
-(window as unknown as {__d3:unknown}).__d3={get state(){return{level:gear.level,xp:gear.xp,hpMax,potions:gear.potions,credits:gear.economy.credits,materials:[...gear.economy.materials],bag:gear.bag.map(i=>i.id),worn:{...gear.slots},drops:drops.length,mode,hp,mana,kills,dead,anim:hero.currentName,pos:pos.toArray(),clips:[...hero.clips.keys()],enemies:enemies.length,look,name:heroName(),pet:pet?.id??null,petPos:pet?pet.g.position.toArray():null,petAnim:pet?.look?.cur??null,shield:now()<shieldUntil,biome:world.biome,roster:roster.list.map(h=>h.name),reachable:BIOME_ORDER.filter(reachable)};},cam:(px:number,py:number,pz:number,tx:number,ty:number,tz:number)=>{fixedCam=px===undefined?null:[new T.Vector3(px,py,pz),new T.Vector3(tx,ty,tz)];},advance:(sec:number)=>{for(let i=0;i<sec*30;i++)tick(1/30);},vfx,goBiome,bossNow:()=>{biomeKills=99;},scene:world.scene,hero,renderer,npcs:(v:boolean)=>{for(const n of npcs)n.char.root.visible=v;npcHidden=!v;},shadows:(v:boolean)=>{renderer.shadowMap.enabled=v;world.scene.traverse(o=>{const m=(o as T.Mesh).material as T.Material|undefined;if(m)m.needsUpdate=true;});},perf:(n=10)=>{const t0=performance.now();for(let i=0;i<n;i++)tick(1/30);const t1=performance.now();renderer.info.autoReset=false;renderer.info.reset();world.render(camera,time);const calls=renderer.info.render.calls,tris=renderer.info.render.triangles;renderer.info.autoReset=true;const t2=performance.now();for(let i=0;i<n;i++){if(quality==='high')world.render(camera,time);else renderer.render(world.scene,camera);}const t3=performance.now();let lights=0,meshes=0,skinned=0;world.scene.traverseVisible(o=>{if((o as T.Light).isLight)lights++;if((o as T.Mesh).isMesh)meshes++;if((o as T.SkinnedMesh).isSkinnedMesh)skinned++;});return{tick:+((t1-t0)/n).toFixed(2),render:+((t3-t2)/n).toFixed(1),calls,tris,programs:renderer.info.programs?.length,lights,meshes,skinned,pr:renderer.getPixelRatio()};},journal:()=>journal,peerInfo:()=>[...peers.values()].map(p=>({name:p.profile.name,cls:p.profile.cls,vis:p.char.root.visible,pet:p.pet?.id??null,petVis:p.pet?.g.visible??false,petPos:p.pet?p.pet.g.position.toArray().map(v=>+v.toFixed(2)):null})),ghosts:()=>projs.filter(x=>x.ghost).length,tp:(x:number,z:number)=>{pos.set(x,0,z);},interact,openPen,pet:()=>pet,beat:(k:string)=>{journal.beat(k);sealPortals();renderBiomes();},gear:()=>gear,xp:(n:number)=>gainXp(n,pos),give:(id:EquipmentId)=>{gear.take(id);hud();},openGear,openService:(id:NpcId)=>openService(id),drink:drinkPotion,refreshGear,hurt:(d:number)=>damage(d,pos.clone().setZ(pos.z+1)),dropAt:()=>drops.map(d=>[d.g.position.x,d.g.position.z,d.item??null]),talkTo:(id:string)=>{const n=npcs.find(x=>x.def.id===id);if(n){pos.set(n.pos.x,0,n.pos.z+1.6);openTalk(n);}},goal:(id:string)=>{const g=journal.open().find(x=>x.id===id);if(g)goalDone(g);},enter,change,tryAttack,roll,skill:(hold=.6)=>{skillDown();later(hold,skillUp);},cycleElement,keys,aim:(x:number,z:number)=>{qaAim=true;aimPoint.set(x,0,z);},qa:{T,ink,menace,glb:(u:string)=>new GLTFLoader().loadAsync(u)},list:()=>enemies,habs:()=>habs,hp:()=>hp,bars:()=>[bars.size,mode],spawn:(x:number,z:number,k:SpeciesId='crawler')=>{const e=new Creature(k,x,z,world.scene);enemies.push(e);return e;},mount:(px:number,py:number,pz:number,rx:number,ry:number,rz:number)=>{if(hero.weapon){hero.weapon.position.set(px,py,pz);hero.weapon.rotation.set(rx,ry,rz);}},zoom:(z:number)=>{zoom=z;},close:(bone:string,x:number,y:number,z:number)=>{close=bone?{bone,off:new T.Vector3(x,y,z)}:null;},calib:(tx:number,ty:number,tz:number)=>{
+(window as unknown as {__d3:unknown}).__d3={get state(){return{level:gear.level,xp:gear.xp,hpMax,potions:gear.potions,credits:gear.economy.credits,materials:[...gear.economy.materials],bag:gear.bag.map(i=>i.id),worn:{...gear.slots},drops:drops.length,mode,hp,mana,kills,dead,anim:hero.currentName,pos:pos.toArray(),clips:[...hero.clips.keys()],enemies:enemies.length,look,name:heroName(),pet:pet?.id??null,petPos:pet?pet.g.position.toArray():null,petAnim:pet?.look?.cur??null,shield:now()<shieldUntil,biome:world.biome,roster:roster.list.map(h=>h.name),reachable:BIOME_ORDER.filter(reachable)};},cam:(px:number,py:number,pz:number,tx:number,ty:number,tz:number)=>{fixedCam=px===undefined?null:[new T.Vector3(px,py,pz),new T.Vector3(tx,ty,tz)];},advance:(sec:number)=>{for(let i=0;i<sec*30;i++)tick(1/30);},vfx,goBiome,bossNow:()=>{biomeKills=99;},scene:world.scene,hero,renderer,npcs:(v:boolean)=>{for(const n of npcs)n.char.root.visible=v;npcHidden=!v;},shadows:(v:boolean)=>{renderer.shadowMap.enabled=v;world.scene.traverse(o=>{const m=(o as T.Mesh).material as T.Material|undefined;if(m)m.needsUpdate=true;});},perf:(n=10)=>{const t0=performance.now();for(let i=0;i<n;i++)tick(1/30);const t1=performance.now();renderer.info.autoReset=false;renderer.info.reset();world.render(camera,time);const calls=renderer.info.render.calls,tris=renderer.info.render.triangles;renderer.info.autoReset=true;const t2=performance.now();for(let i=0;i<n;i++){if(quality==='high')world.render(camera,time);else renderer.render(world.scene,camera);}const t3=performance.now();let lights=0,meshes=0,skinned=0;world.scene.traverseVisible(o=>{if((o as T.Light).isLight)lights++;if((o as T.Mesh).isMesh)meshes++;if((o as T.SkinnedMesh).isSkinnedMesh)skinned++;});return{tick:+((t1-t0)/n).toFixed(2),render:+((t3-t2)/n).toFixed(1),calls,tris,programs:renderer.info.programs?.length,lights,meshes,skinned,pr:renderer.getPixelRatio()};},journal:()=>journal,sharing:()=>({id:net.id,keeper:keeperId(),following:following(),sharing:sharing(),synced}),killLog:()=>killLog,safe:()=>{hp=hpMax;mana=100;invulnUntil=now()+1.5;},mobs:()=>enemies.map(e=>({i:e.netId,sl:e.slowed,k:e.kind,p:e.puppet,s:e.state,hp:+e.hp.toFixed(1),x:+e.pos.x.toFixed(2),z:+e.pos.z.toFixed(2)})),peerInfo:()=>[...peers.values()].map(p=>({name:p.profile.name,cls:p.profile.cls,vis:p.char.root.visible,pet:p.pet?.id??null,petVis:p.pet?.g.visible??false,petPos:p.pet?p.pet.g.position.toArray().map(v=>+v.toFixed(2)):null})),ghosts:()=>projs.filter(x=>x.ghost).length,tp:(x:number,z:number)=>{pos.set(x,0,z);},interact,openPen,pet:()=>pet,beat:(k:string)=>{journal.beat(k);sealPortals();renderBiomes();},gear:()=>gear,xp:(n:number)=>gainXp(n,pos),give:(id:EquipmentId)=>{gear.take(id);hud();},openGear,openService:(id:NpcId)=>openService(id),drink:drinkPotion,refreshGear,hurt:(d:number)=>damage(d,pos.clone().setZ(pos.z+1)),dropAt:()=>drops.map(d=>[d.g.position.x,d.g.position.z,d.item??null]),talkTo:(id:string)=>{const n=npcs.find(x=>x.def.id===id);if(n){pos.set(n.pos.x,0,n.pos.z+1.6);openTalk(n);}},goal:(id:string)=>{const g=journal.open().find(x=>x.id===id);if(g)goalDone(g);},enter,change,tryAttack,roll,skill:(hold=.6)=>{skillDown();later(hold,skillUp);},cycleElement,keys,aim:(x:number,z:number)=>{qaAim=true;aimPoint.set(x,0,z);},qa:{T,ink,menace,glb:(u:string)=>new GLTFLoader().loadAsync(u)},list:()=>enemies,habs:()=>habs,hp:()=>hp,bars:()=>[bars.size,mode],spawn:(x:number,z:number,k:SpeciesId='crawler')=>{const e=new Creature(k,x,z,world.scene);enemies.push(e);return e;},mount:(px:number,py:number,pz:number,rx:number,ry:number,rz:number)=>{if(hero.weapon){hero.weapon.position.set(px,py,pz);hero.weapon.rotation.set(rx,ry,rz);}},zoom:(z:number)=>{zoom=z;},close:(bone:string,x:number,y:number,z:number)=>{close=bone?{bone,off:new T.Vector3(x,y,z)}:null;},calib:(tx:number,ty:number,tz:number)=>{
  const w=hero.weapon,h=hero.hand;if(!w||!h)return null;hero.model.updateMatrixWorld(true);
  const mq=hero.model.getWorldQuaternion(new T.Quaternion()),hq=h.getWorldQuaternion(new T.Quaternion());
  const hm=mq.clone().invert().multiply(hq);const wq=hm.clone().multiply(w.quaternion);

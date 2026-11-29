@@ -122,3 +122,35 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - **QA técnico:** Domador + Astral e Guerreiro + Caçador em dois navegadores, capturas dos dois lados, regressão da sala, build.
   - **Limites:** só visual, as criaturas ainda são de cada um; o Render não reimplanta sozinho e precisa de deploy manual.
   - **Aprovação humana:** pendente.
+- 29/11, coop: criaturas compartilhadas (segundo passo do coop).
+  - **Dono da região:** o relé escolhe um "dono" por região. É o jogo v2 que está nela há mais tempo, desde que siga mandando estado.
+    - O dono é trocado se ficar mais de 5 s calado (`COOP3D_STALE`), se esconder a aba (`away`), se sair da região ou se fechar o jogo.
+    - Jogos antigos nunca viram donos.
+  - **Mensagens:** o dono roda a IA e manda `mobs`:
+    - `l`: momentos;
+    - `d`: definições, a cada 1,2 s (a lista completa);
+    - `e`: eventos `wind` e `die`.
+    - Os outros jogos mostram marionetes que deslizam até as posições e repetem as preparações de ataque. Cada jogo julga o dano no próprio herói.
+    - Os acertos, o pedido de guardião e os guardas de achado voltam ao dono como `ask`.
+  - **Troca de dono:** `adoptMobs()` torna as marionetes reais no ponto e com a vida em que estavam.
+  - **Recompensas:** individuais. A até 35 m, ou o guardião para todos, e uma vez por jogo (conjunto `paid`).
+  - **Envio do estado:** passou a contar no relógio real, com reforço a cada 0,7 s. Antes contava no tempo do jogo, e quadros lentos deixavam o jogo calado e faziam o dono trocar.
+  - Limite do relé subiu para 80 mensagens por segundo.
+  - **QA técnico:**
+
+    | Teste | Resultado |
+    |---|---|
+    | Regras do relé | 11/11 |
+    | Parte 1, com dono real de 5 s | 22/22 |
+    | Parte 2, por classe, troca no meio da luta, guardas e guardião | 20/20 |
+    | Domador seguidor | 6/6 |
+    | 6 duplas visuais | 48/48 |
+    | Regressão solo | sem erros |
+    | tsc e build | ok |
+
+    - Neste PC (SwiftShader, sem GPU), dois navegadores lutando chegam a ficar 6 a 11 s sem desenhar. Por isso os testes de golpe por classe rodam com `COOP3D_STALE=60000`, e a troca de dono é testada à parte.
+    - Uma bateria em sequência logo depois de religar o servidor falhou: os acertos não chegaram e uma criatura nova sumiu. A causa não foi isolada. Rodados de novo, cada um sozinho, e num rastreio passo a passo, passaram.
+  - **Limites:**
+    - falta testar no site, depois do deploy manual do Render;
+    - missões continuam individuais.
+  - **Aprovação humana:** pendente.

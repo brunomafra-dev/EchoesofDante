@@ -89,6 +89,15 @@ Novos parâmetros de URL:
 - `?sala=CÓDIGO`: entra numa sala;
 - `?relay=ws://…`: troca o endereço do serviço de salas.
 
+### Atualização de 29/11/2026: coop com criaturas compartilhadas
+
+Aguarda o deploy manual do Render e o playtest. Veja 28/11 e 29/11 no PLAN.md.
+
+- Ataques e feras aparecem para a sala.
+- Um jogo "dono" por região comanda as criaturas e o guardião. Os outros seguem e mandam acertos.
+- No relé, `COOP3D_STALE=<ms>` muda o tempo de troca de dono e `COOP3D_LOG=1` registra as trocas.
+- Os testes estão em `.local/looks/sprint-coop-*.mjs` e `relay-mobs.mjs`, fora do Git.
+
 ## 4. Próximos passos possíveis
 
 O usuário ainda não escolheu. Pergunte qual seguir. Esta é a ordem sugerida:
