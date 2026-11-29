@@ -154,3 +154,21 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
     - missões continuam individuais.
   - **No site (29/11, Render em 29e28c0):** regras do relé 11/11; parte 1 com dois navegadores no Vercel 22/22.
   - **Aprovação humana:** pendente.
+- 29/11, interface: barra de ação no estilo da referência do usuário (vida, poderes e poção juntos).
+  - Antes, a vida ficava num canto, a energia no outro e os poderes eram texto no meio.
+  - `main.ts`: `#dock` reúne o orbe de vida com a poção na borda, os quadrados dos poderes e a XP no meio, e o orbe de energia.
+    - `skillBar()` monta os quadrados uma vez por classe, elemento ou fera e só atualiza a recarga (`--cd`).
+    - Ícones SVG em `ICONS`.
+    - Os botões de toque ganharam ícone e recarga.
+  - `style.css`:
+    - no toque, os orbes e a poção ficam juntos à esquerda e a XP numa linha embaixo;
+    - corrigido um seletor que mostrava os botões "Falar" e de elemento fora de hora.
+  - **QA técnico:**
+    - capturas das 4 classes no PC, no celular deitado e no celular em pé;
+    - recarga visível;
+    - poção clicada e tocada;
+    - elemento trocado no teclado e no toque;
+    - "Falar" perto e longe da Nara;
+    - regressão de equipamento;
+    - build.
+  - **Aprovação humana:** pendente.

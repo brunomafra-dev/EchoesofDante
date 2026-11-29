@@ -439,8 +439,8 @@ ui.innerHTML=`
  <div class="grp"><label>Classe</label><div class="row wrap" id="o-class"></div><div class="clsinfo" id="o-clsinfo"></div></div>
  <div class="grp" id="g-pet"><label>Fera companheira</label><div class="row wrap" id="o-pet"></div><div class="clsinfo" id="o-petinfo"></div></div>
  <button id="go">Criar e entrar no mundo</button><button class="chip" id="back">Voltar aos personagens</button><p class="hint">Arraste para girar o personagem</p></div>
-<div id="hud"><div class="orb hp"><i id="hp"></i><b id="hpt"></b></div><div id="clsname"></div><div class="bar" id="skillbar"></div><div class="orb mp"><i id="mp"></i><b id="mpt"></b></div><div id="kills"></div><div id="xpbar"><i id="xpfill"></i><span id="xpt"></span></div><button id="potbtn" title="Poção de cura (R)"><svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><defs><linearGradient id="potliq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a4a"/><stop offset="1" stop-color="#7a0a0a"/></linearGradient></defs><path d="M12 3h8v2h-1v6.2c4 1.5 7 5.3 7 9.8 0 5.8-4.5 9-10 9S6 26.8 6 21c0-4.5 3-8.3 7-9.8V5h-1z" fill="#1a1512" stroke="#c9a45a" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.6 19.5h16.8c.3.5.4 1 .4 1.5 0 4.7-3.8 7.3-8.8 7.3S7.2 25.7 7.2 21c0-.5.1-1 .4-1.5z" fill="url(#potliq)"/><ellipse cx="12" cy="21.5" rx="1.6" ry="2.4" fill="#ffd0c8" opacity=".55"/><rect x="11.5" y="2" width="9" height="2.6" rx="1" fill="#8a6a3a"/></svg><i id="potcd"></i><b id="pott"></b><kbd>R</kbd></button></div><button id="optbtn" title="Opções">&#9776;</button><button id="bagbtn" title="Equipamento e mochila (I)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M8 7V5.5a4 4 0 0 1 8 0V7"/><path d="M5 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 13h6v3H9z"/></svg></button><button id="mapbtn" title="Atlas de Dante (M)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button><div id="perf"><span id="fps"></span></div>
-<div id="biomes"></div><div id="portalhint"></div><div id="touch"><button id="t-atk">Atacar</button><button id="t-q">Carga</button><button id="t-dash">Esquiva</button><button id="t-e">Energia</button><button id="t-act">Falar</button></div><div id="joy"><i></i></div><div id="modal"><div class="box"><h2 id="mtitle"></h2><div id="mbody"></div><button id="mclose">Fechar</button></div></div><div id="banner"></div><div id="fade"></div><div id="bossbar"><span id="bossname"></span><div><i id="bossfill"></i></div></div>
+<div id="hud"><div id="clsname"></div><div id="kills"></div><div id="dock"><div class="orbw hpw"><div class="orb hp"><i id="hp"></i><b id="hpt"></b></div><button id="potbtn" title="Poção de cura (R)"><svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><defs><linearGradient id="potliq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a4a"/><stop offset="1" stop-color="#7a0a0a"/></linearGradient></defs><path d="M12 3h8v2h-1v6.2c4 1.5 7 5.3 7 9.8 0 5.8-4.5 9-10 9S6 26.8 6 21c0-4.5 3-8.3 7-9.8V5h-1z" fill="#1a1512" stroke="#c9a45a" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.6 19.5h16.8c.3.5.4 1 .4 1.5 0 4.7-3.8 7.3-8.8 7.3S7.2 25.7 7.2 21c0-.5.1-1 .4-1.5z" fill="url(#potliq)"/><ellipse cx="12" cy="21.5" rx="1.6" ry="2.4" fill="#ffd0c8" opacity=".55"/><rect x="11.5" y="2" width="9" height="2.6" rx="1" fill="#8a6a3a"/></svg><i id="potcd"></i><b id="pott"></b><kbd>R</kbd></button></div><div class="mid"><div class="bar" id="skillbar"></div><div id="xpbar"><i id="xpfill"></i><span id="xpt"></span></div></div><div class="orbw mpw"><div class="orb mp"><i id="mp"></i><b id="mpt"></b></div></div></div></div><button id="optbtn" title="Opções">&#9776;</button><button id="bagbtn" title="Equipamento e mochila (I)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M8 7V5.5a4 4 0 0 1 8 0V7"/><path d="M5 9a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/><path d="M9 13h6v3H9z"/></svg></button><button id="mapbtn" title="Atlas de Dante (M)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button><div id="perf"><span id="fps"></span></div>
+<div id="biomes"></div><div id="portalhint"></div><div id="touch"><button id="t-atk"><i class="ic"></i><span>Atacar</span></button><button id="t-q"><i class="ic"></i><span>Carga</span><i class="cdw"></i></button><button id="t-dash"><i class="ic"></i><span>Esquiva</span><i class="cdw"></i></button><button id="t-e"><i class="ic"></i><span>Energia</span></button><button id="t-act">Falar</button></div><div id="joy"><i></i></div><div id="modal"><div class="box"><h2 id="mtitle"></h2><div id="mbody"></div><button id="mclose">Fechar</button></div></div><div id="banner"></div><div id="fade"></div><div id="bossbar"><span id="bossname"></span><div><i id="bossfill"></i></div></div>
 <div id="tracker"></div><div id="prompt"></div><div id="guide"><i></i><span></span></div><div id="record"></div><div id="toast"></div>
 <div id="deadmsg"><h2>Você caiu</h2><button id="respawn">Levantar</button></div>
 <div id="loading">Carregando…</div>`;
@@ -486,8 +486,8 @@ function hud(){
   $('hp').style.height=(hp/hpMax*100)+'%';$('mp').style.height=mana+'%';$('hpt').textContent=String(Math.ceil(hp));$('mpt').textContent=String(Math.floor(mana));
   const col=cls()==='astral'?ELEMENT_COLORS[element]:k.resColor;$('mp').style.background=`radial-gradient(circle at 40% 30%,${col},#0b1420 75%)`;
   const n=now(),cdq=Math.max(0,skillReady-n),cdd=Math.max(0,dashReady-n);
-  const sb=`<div class="sk"><kbd>Botão esq. / J</kbd>${k.primary.kind==='melee'?'golpe':'disparo'}</div><div class="sk${cdq?' cd':''}"><kbd>Dir. / Q</kbd>${skillName()}${k.skill.cost?` · ${k.skill.cost}`:''}${cdq?` (${cdq.toFixed(1)})`:''}</div>${cls()==='astral'?`<div class="sk"><kbd>E</kbd><span style="color:${ELEMENT_COLORS[element]}">${ELEMENT_NAMES[element]}</span></div>`:''}${k.lunge?`<div class="sk${n<lungeReady?' cd':''}"><kbd>Alvo longe</kbd>Investida</div>`:''}<div class="sk${cdd?' cd':''}"><kbd>Espaço</kbd>${k.dash.name}</div><div class="sk"><kbd>Shift</kbd>correr</div>`;
-  if($('skillbar').innerHTML!==sb)$('skillbar').innerHTML=sb;
+  skillBar(n,cdq,cdd,col);
+  if(touch){const t=(id:string,left:number,total:number)=>{const e=$(id);e.classList.toggle('cd',left>0);e.style.setProperty('--cd',String(left>0?Math.min(1,left/total):0));};t('t-q',cdq,Math.max(.1,k.skill.cd));t('t-dash',cdd,Math.max(.1,k.dash.cd));$('t-q').classList.toggle('low',mana<k.skill.cost);}
   const cn=`<b class="lvl">Nv ${gear.level}</b> <b class="hname"></b>${k.name} · <span style="color:${col}">${k.resource}</span>`;if($('clsname').dataset.k!==cn+heroName()){$('clsname').dataset.k=cn+heroName();$('clsname').innerHTML=cn;($('clsname').querySelector('.hname') as HTMLElement).textContent=heroName()?heroName()+' · ':'';}
   $('kills').textContent=kills?`Abates: ${kills}`:'';
   const nx=gear.levelNext,fl=gear.levelFloor;$('xpfill').style.width=(nx?Math.min(1,(gear.xp-fl)/(nx-fl))*100:100)+'%';
@@ -495,6 +495,35 @@ function hud(){
   const pt=String(gear.potions);if($('pott').textContent!==pt)$('pott').textContent=pt;$('potbtn').classList.toggle('cd',n<potionReady||!gear.potions);$('potbtn').classList.toggle('empty',!gear.potions);$('potbtn').style.setProperty('--cd',String(n<potionReady?Math.min(1,(potionReady-n)/POTION_CD):0));
 }
 const heroName=()=>heroRec?.name??'';
+// ---------- action bar: life orb, the powers in square slots (icon, key, cooldown sweep), resource orb ----------
+const ICONS:Record<string,string>={
+  slash:'<path d="M5 19l3.5-3.5M4 15l5 5M8.5 15.5L19 5V3h-2L6.5 13.5"/>',
+  shot:'<circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/>',
+  whirl:'<path d="M12 12a2 2 0 1 1 2-2M14 10a4 4 0 1 1-6 3.5M8 13.5A6 6 0 1 1 18 8"/><path d="M18 8l1-3.5M18 8l-3.5-.5"/>',
+  beam:'<path d="M3 12h12"/><path d="M15 7.5l6 4.5-6 4.5z" fill="currentColor"/><path d="M3 8h7M3 16h7" opacity=".6"/>',
+  field:'<ellipse cx="12" cy="17" rx="9" ry="3.6"/><path d="M12 2.5l1.7 4.3 4.3 1.7-4.3 1.7L12 14.5l-1.7-4.3L6 8.5l4.3-1.7z" fill="currentColor" fill-opacity=".35"/>',
+  paw:'<circle cx="6.5" cy="10" r="1.9"/><circle cx="10.5" cy="6.5" r="1.9"/><circle cx="15" cy="6.8" r="1.9"/><circle cx="18" cy="11" r="1.9"/><path d="M7.5 17.5c0-3.2 2.2-5.5 4.8-5.5s4.6 2.4 4.2 5.4c-.3 2.4-2.6 3.2-4.3 2.3-1.6.9-4.7.9-4.7-2.2z"/>',
+  dash:'<path d="M3 7.5h8M2 12h10M3 16.5h7"/><path d="M14 5l6 7-6 7"/>',
+  gem:'<path d="M12 3l6.5 7L12 21 5.5 10z" fill="currentColor" fill-opacity=".35"/><path d="M5.5 10h13M9 10l3-7 3 7-3 11z"/>',
+  lunge:'<path d="M3 6l6 6-6 6M11 6l6 6-6 6"/><path d="M20 4v16"/>',
+};
+const svgIcon=(k:string,size=26)=>`<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
+for(const k of Object.keys(ICONS))ICONS[k]=svgIcon(k);
+const skillIcon=()=>({warrior:'whirl',hunter:'beam',astral:'field',xenobinder:'paw'} as Record<ClassId,string>)[cls()];
+let barKey='';
+function skillBar(n:number,cdq:number,cdd:number,col:string){
+  const k=kit(),melee=k.primary.kind==='melee';
+  const slots:[string,string,string,string,string][]=[['atk',melee?'slash':'shot','Esq · J',melee?'Golpe':'Disparo','Botão esquerdo ou J: ataque na direção do cursor'],
+   ['q',skillIcon(),'Dir · Q',skillName(),`Botão direito ou Q: ${skillName()}${k.skill.cost?` · custa ${k.skill.cost} de ${k.resource}`:''}`]];
+  if(cls()==='astral')slots.push(['e','gem','E',ELEMENT_NAMES[element],`E: troca o elemento (agora ${ELEMENT_NAMES[element]})`]);
+  if(k.lunge)slots.push(['lunge','lunge','Longe','Investida','Clique num inimigo distante: investida']);
+  slots.push(['dash','dash','Espaço',k.dash.name,`Espaço: ${k.dash.name}`]);
+  const key=slots.map(s=>s.join('|')).join('#')+col;
+  if(key!==barKey){barKey=key;$('skillbar').innerHTML=slots.map(([id,ic,kb,name,tip])=>`<div class="sk" data-s="${id}" title="${tip}"><i class="ic"${id==='e'?` style="color:${col}"`:''}>${ICONS[ic]}</i>${id==='q'&&k.skill.cost?`<em>${k.skill.cost}</em>`:''}<i class="cdw"></i><b class="cdt"></b><kbd>${kb}</kbd><span>${name}</span></div>`).join('');}
+  const put=(id:string,left:number,total:number)=>{const e=$('skillbar').querySelector(`[data-s="${id}"]`) as HTMLElement|null;if(!e)return;e.classList.toggle('cd',left>0);e.style.setProperty('--cd',String(left>0?Math.min(1,left/Math.max(.1,total)):0));const t=left>0?(left<1?left.toFixed(1):String(Math.ceil(left))):'';const tb=e.querySelector('.cdt')!;if(tb.textContent!==t)tb.textContent=t;};
+  put('q',cdq,k.skill.cd);put('dash',cdd,k.dash.cd);if(k.lunge)put('lunge',Math.max(0,lungeReady-n),k.lunge.cd);
+  $('skillbar').querySelector('[data-s="q"]')?.classList.toggle('low',mana<k.skill.cost);
+}
 const skillName=()=>cls()==='xenobinder'?PETS[petId].command:kit().skill.name;
 // ---------- saved characters: list, create, edit, delete ----------
 async function applyLook(l:Look){
@@ -597,7 +626,7 @@ renderBiomes();
 function autoAim(){let best:Enemy|null=null,bd=16;for(const e of enemies)if(e.state!=='dead'){const d=e.pos.distanceTo(pos);if(d<bd){bd=d;best=e;}}aimPoint.copy(best?best.pos:pos.clone().add(fwd().multiplyScalar(5)));}
 const SKILL_SHORT:Record<ClassId,string>={warrior:'Carga',hunter:'Feixe',astral:'Campo',xenobinder:'Fera'};
 const PET_SHORT:Record<PetId,string>={symbiont:'Salto',bulwark:'Abalo',frostling:'Sopro'};
-function labelButtons(){$('t-q').textContent=cls()==='xenobinder'?PET_SHORT[petId]:SKILL_SHORT[cls()];$('t-dash').textContent='Esquiva';$('t-e').textContent=ELEMENT_NAMES[element];($('t-e') as HTMLElement).style.borderColor=ELEMENT_COLORS[element];}
+function labelButtons(){const set=(id:string,icon:string,name:string)=>{const b=$(id);if(b.dataset.k===icon+name)return;b.dataset.k=icon+name;b.querySelector('.ic')!.innerHTML=ICONS[icon];b.querySelector('span')!.textContent=name;};set('t-atk',kit().primary.kind==='melee'?'slash':'shot','Atacar');set('t-q',skillIcon(),cls()==='xenobinder'?PET_SHORT[petId]:SKILL_SHORT[cls()]);set('t-dash','dash','Esquiva');set('t-e','gem',ELEMENT_NAMES[element]);($('t-e') as HTMLElement).style.borderColor=ELEMENT_COLORS[element];($('t-e') as HTMLElement).style.color=ELEMENT_COLORS[element];}
 // joystick
 const joy={id:-1,ox:0,oy:0,x:0,y:0};
 function joyShow(on:boolean,x=0,y=0){const j=$('joy');j.classList.toggle('on',on);if(on){j.style.left=x+'px';j.style.top=y+'px';}}

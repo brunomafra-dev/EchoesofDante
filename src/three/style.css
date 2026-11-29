@@ -14,13 +14,13 @@ html,body{margin:0;height:100%;background:#0b0e13;color:#e9e2d2;font-family:Geor
 #go:hover{filter:brightness(1.1)}.hint{margin:10px 0 0;font-size:11px;color:#7d7566;text-align:center}
 #hud{display:none}
 body.play #creator{display:none}body.play #hud{display:block}
-.orb{position:absolute;bottom:18px;width:96px;height:96px;border-radius:50%;border:3px solid #6a5632;overflow:hidden;background:#0a0807;box-shadow:0 0 0 2px #000,0 0 22px #0009,inset 0 0 18px #000}
+.orb{position:relative;width:96px;height:96px;border-radius:50%;border:3px solid #6a5632;overflow:hidden;background:#0a0807;box-shadow:0 0 0 2px #000,0 0 22px #0009,inset 0 0 18px #000}
 .orb i{position:absolute;left:0;right:0;bottom:0;transition:height .2s}
-.orb.hp{left:22px}.orb.hp i{background:radial-gradient(circle at 40% 30%,#ff6a55,#8e0f0f 70%)}
-.orb.mp{right:22px}.orb.mp i{background:radial-gradient(circle at 40% 30%,#6aa8ff,#12307f 70%)}
+.orb.hp i{background:radial-gradient(circle at 40% 30%,#ff6a55,#8e0f0f 70%)}
+.orb.mp i{background:radial-gradient(circle at 40% 30%,#6aa8ff,#12307f 70%)}
 .orb b{position:absolute;inset:0;display:grid;place-items:center;font-size:20px;color:#fff;text-shadow:0 1px 3px #000}
-.bar{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:8px;padding:8px 12px;background:#0b0a09cc;border:1px solid #4a3d29;border-radius:4px}
-.sk{font-size:11px;color:#b9ae98;text-align:center;min-width:70px}.sk kbd{display:block;margin:0 auto 3px;padding:3px 6px;background:#1d1812;border:1px solid #6a5632;border-radius:3px;color:#f0d594;font-family:inherit;font-size:12px}
+
+
 #kills{position:absolute;top:18px;right:22px;font-size:18px;color:#e8c98a;text-shadow:0 1px 3px #000}
 .dmg{position:absolute;left:0;top:0;font-weight:700;font-size:20px;text-shadow:0 0 4px #000,0 1px 2px #000;pointer-events:none}
 #deadmsg{display:none;position:absolute;inset:0;background:radial-gradient(#3a0a0a66,#000d);align-items:center;justify-content:center;flex-direction:column;pointer-events:auto}
@@ -34,7 +34,6 @@ body.creator #perf{left:auto;right:18px}
 .clsinfo{margin-top:8px;padding:8px 10px;background:#15120e;border:1px solid #3a3022;border-radius:3px;font-size:12px;line-height:1.45}
 .clsinfo b{display:block;color:#e0b865;letter-spacing:.1em;font-size:11px}.clsinfo span{display:block;color:#d8cfbd;margin:3px 0}.clsinfo i{display:block;color:#9a917f}
 #clsname{position:absolute;bottom:84px;left:50%;transform:translateX(-50%);font-size:14px;color:#e8c98a;letter-spacing:.08em;text-shadow:0 1px 3px #000;white-space:nowrap}
-.sk.cd{opacity:.45}
 #biomes{display:none;position:absolute;top:12px;left:50%;transform:translateX(-50%);gap:6px;pointer-events:auto;flex-wrap:wrap;justify-content:center;max-width:70vw}
 body.play #biomes{display:flex}#biomes .chip{font-size:11px;padding:4px 8px;background:#14110ecc}
 #banner{position:absolute;top:22%;left:0;right:0;text-align:center;font-size:34px;letter-spacing:.12em;color:#f0d594;text-shadow:0 0 18px #000,0 2px 4px #000;opacity:0;pointer-events:none}
@@ -52,7 +51,7 @@ body.touch.play #touch{display:block}
 #t-e{width:50px;height:50px;right:88px;bottom:84px;display:none}
 body.astral #t-e{display:block}
 body.touch #app canvas{touch-action:none}
-@media(max-width:700px){#biomes .chip{font-size:10px;padding:3px 6px}#biomes{top:6px;max-width:92vw}.orb{width:72px;height:72px;bottom:12px}.orb.hp{left:12px}.orb.mp{right:auto;left:92px}#clsname{bottom:92px;font-size:12px}#bossbar{top:64px}#banner{font-size:22px}#perf{top:16px;left:56px}}
+@media(max-width:700px){#biomes .chip{font-size:10px;padding:3px 6px}#biomes{top:6px;max-width:92vw}#clsname{bottom:92px;font-size:12px}#bossbar{top:64px}#banner{font-size:22px}#perf{top:16px;left:56px}}
 
 #optbtn{position:absolute;top:10px;left:12px;width:40px;height:40px;pointer-events:auto;font-size:20px;line-height:1;background:#14110ecc;color:#f0d594;border:1px solid #6a5632;border-radius:4px;cursor:pointer}
 body.creator #optbtn{display:none}
@@ -144,15 +143,14 @@ body.creator.selecting #select{display:block}body.selecting #creator,body.play #
 @media(max-width:700px){#select{top:auto;height:46vh;left:8px;right:8px;bottom:8px;width:auto}}
 body.bestiary #select{display:none!important}
 /* level, potion, backpack (gear.ts) */
-#xpbar{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);width:min(560px,58vw);height:12px;background:#0b0a09d0;border:1px solid #4a3d29;border-radius:2px;overflow:hidden}
+#xpbar{position:relative;height:12px;background:#0b0a09d0;border:1px solid #4a3d29;border-radius:2px;overflow:hidden}
 #xpbar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#b48cff,#6a3fc0);transition:width .3s}
 #xpbar span{position:relative;display:block;text-align:center;font-size:9px;line-height:11px;letter-spacing:.1em;color:#efe6ff;text-shadow:0 1px 2px #000}
-.bar{bottom:22px}
 #clsname .lvl{color:#d4b8ff;font-weight:600}
 /* potion: a red flask in a belt slot (Diablo-like), count in the corner, a sweep while it refills */
-#potbtn{position:absolute;left:128px;bottom:24px;width:50px;height:50px;padding:0;display:grid;place-items:center;pointer-events:auto;border-radius:8px;border:2px solid #8a6a3a;background:radial-gradient(circle at 50% 40%,#2a1d16,#0c0907 75%);font-family:inherit;cursor:pointer;box-shadow:0 0 0 1px #000,0 0 12px #000a,inset 0 0 10px #000;touch-action:none;overflow:visible}
+#potbtn{position:absolute;right:-14px;top:-14px;width:44px;height:44px;padding:0;display:grid;place-items:center;pointer-events:auto;border-radius:50%;border:2px solid #8a6a3a;background:radial-gradient(circle at 50% 40%,#2a1d16,#0c0907 75%);font-family:inherit;cursor:pointer;box-shadow:0 0 0 1px #000,0 0 12px #000a,inset 0 0 10px #000;touch-action:none;overflow:visible}
 #potbtn svg{display:block;filter:drop-shadow(0 0 4px #ff3a2a55)}
-#potbtn #potcd{position:absolute;inset:0;border-radius:6px;background:conic-gradient(#000b calc(var(--cd,0)*360deg),transparent 0);pointer-events:none}
+#potbtn #potcd{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#000b calc(var(--cd,0)*360deg),transparent 0);pointer-events:none}
 #potbtn b{position:absolute;right:-6px;top:-7px;min-width:18px;height:18px;padding:0 4px;display:grid;place-items:center;font-size:11px;line-height:1;border-radius:9px;background:#7a1010;border:1px solid #e8b860;color:#fff;text-shadow:0 1px 2px #000}
 #potbtn kbd{position:absolute;left:-4px;bottom:-5px;padding:0 4px;font-size:10px;font-family:inherit;background:#1d1812;border:1px solid #6a5632;border-radius:3px;color:#f0d594}
 #potbtn.cd svg{filter:grayscale(.85) brightness(.6)}#potbtn.empty b{background:#333}
@@ -176,7 +174,7 @@ body.play #bagbtn{display:grid}body.bestiary #bagbtn{display:none!important}
 #modal .tier{margin:8px 0 4px;font-size:12px;color:#d8cfbd}
 #modal .svc{display:block;width:100%;margin-top:8px;padding:9px;font-family:inherit;font-size:14px;background:#1d1812;color:#ffe2a0;border:1px solid #c89a4a;border-radius:3px;cursor:pointer}
 #modal .opts button:disabled{opacity:.45;cursor:default}
-@media(max-width:700px){#xpbar{left:12px;right:12px;width:auto;transform:none;bottom:1px;height:10px}#xpbar span{font-size:8px;line-height:9px}#potbtn{left:170px;bottom:20px;width:46px;height:46px}#modal .items{grid-template-columns:1fr}#modal .gstats{grid-template-columns:repeat(3,1fr)}#bagbtn{top:52px}}
+@media(max-width:700px){#modal .items{grid-template-columns:1fr}#modal .gstats{grid-template-columns:repeat(3,1fr)}#bagbtn{top:52px}}
 /* fitting room (?provador) */
 #modal .sets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
 #modal .sets button{padding:9px 6px;font-family:inherit;font-size:13px;background:#1d1812;color:#ffe2a0;border:1px solid #c89a4a;border-radius:3px;cursor:pointer}
@@ -262,3 +260,39 @@ body.play #roomchip.on{display:block}
 #modal .roomlink button,#modal .roomjoin button{padding:8px 14px;font:inherit;background:#2a2014;color:#ffe2a0;border:1px solid #8a6a3a;border-radius:3px;cursor:pointer}
 #modal .members{list-style:none;padding:0;margin:8px 0}#modal .members li{padding:5px 0;border-bottom:1px solid #ffffff12}#modal .members em{color:#9fe4ff;font-style:normal;font-size:11px}
 #modal .warn{color:#ff9a7a}
+
+/* action bar (Diablo-like): life orb with the potion on its rim, the powers right beside it, resource orb closing the bar */
+#dock{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;align-items:flex-end;gap:0;pointer-events:none}
+#dock .orbw{position:relative;z-index:1}
+#dock .mid{display:flex;flex-direction:column;gap:5px;margin:0 -8px 4px;padding:8px 22px 6px;background:linear-gradient(#17130ee8,#0b0a09f0);border:1px solid #5a4a30;border-bottom:0;border-radius:6px 6px 0 0;box-shadow:0 0 18px #000a}
+#dock .hpw{margin-right:6px}#dock .mpw{margin-left:6px}
+.bar{display:flex;gap:8px;justify-content:center}
+.sk{position:relative;width:54px;height:54px;display:grid;place-items:center;border:2px solid #6a5632;border-radius:4px;background:radial-gradient(circle at 50% 35%,#2c241a,#0d0b08 80%);color:#f0d594;box-shadow:inset 0 0 10px #000,0 0 0 1px #000;pointer-events:auto;margin-bottom:12px}
+.sk .ic{display:grid;place-items:center;filter:drop-shadow(0 0 3px #000)}
+.sk .cdw{position:absolute;inset:0;border-radius:2px;background:conic-gradient(#000c calc(var(--cd,0)*360deg),transparent 0);pointer-events:none}
+.sk .cdt{position:absolute;inset:0;display:grid;place-items:center;font-size:17px;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;pointer-events:none}
+.sk em{position:absolute;right:2px;top:1px;font-style:normal;font-size:10px;color:#9ccfff;text-shadow:0 1px 2px #000}
+.sk kbd{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);padding:0 5px;font-family:inherit;font-size:10px;line-height:15px;white-space:nowrap;background:#1d1812;border:1px solid #6a5632;border-radius:3px;color:#f0d594}
+.sk span{position:absolute;left:50%;top:calc(100% + 9px);transform:translateX(-50%);font-size:10px;white-space:nowrap;color:#b9ae98;display:none}
+.sk:hover span{display:block}
+.sk.cd{border-color:#4a3d29}.sk.cd .ic{opacity:.5}
+.sk.low{border-color:#2f4a6a}.sk.low .ic{opacity:.45}
+#xpbar{width:100%;min-width:220px}
+#clsname{bottom:146px}
+#kills{bottom:150px}
+body.touch .bar{display:none}
+/* touch: the vitals together at the left (life, potion on its rim, resource beside), the actions under the right thumb */
+body.touch #dock{left:10px;transform:none;bottom:12px;align-items:flex-end}
+body.touch #dock .mid{position:fixed;left:12px;right:12px;bottom:1px;margin:0;padding:0;background:none;border:0;box-shadow:none}
+body.touch #xpbar{height:10px}body.touch #xpbar span{font-size:8px;line-height:9px}
+body.touch .orb.hp{width:84px;height:84px}
+body.touch #dock .mpw{margin-left:20px;margin-bottom:4px}body.touch .orb.mp{width:56px;height:56px}body.touch .orb.mp b{font-size:15px}
+body.touch #dock .hpw{margin-right:0}
+body.touch #clsname{bottom:110px}
+#touch button{padding:0;overflow:hidden}
+#touch button .ic{display:block;height:28px;pointer-events:none}#touch button .ic svg{display:block;margin:0 auto}#touch button span{display:block;font-size:11px;line-height:1.1;pointer-events:none}
+#t-atk .ic{height:34px}#t-e .ic{height:20px}
+#t-atk .ic svg{width:32px;height:32px}#t-e .ic svg{width:20px;height:20px}#t-e span{font-size:9px}
+#touch button .cdw{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#000c calc(var(--cd,0)*360deg),transparent 0);pointer-events:none}
+#touch button.cd .ic{opacity:.5}#t-q.low{border-color:#2f4a6a}#t-q.low .ic{opacity:.45}
+@media(max-width:700px){body.touch .orb.hp{width:74px;height:74px}body.touch .orb.mp{width:50px;height:50px}#dock .sk{width:44px;height:44px}}
