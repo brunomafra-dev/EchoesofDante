@@ -55,9 +55,10 @@ export type SpeciesId=keyof typeof SPECIES;
 
 export interface Ctx{
  scene:T.Scene;vfx:VFX;player:T.Vector3;playerOk:()=>boolean;invuln:()=>boolean;
- damagePlayer:(d:number,from:T.Vector3)=>void;collide:(p:T.Vector3,r:number)=>void;colliders:()=>{x:number;z:number;r:number}[];
+ damagePlayer:(d:number,from:T.Vector3,close?:boolean)=>void;collide:(p:T.Vector3,r:number)=>void;colliders:()=>{x:number;z:number;r:number}[];   // damagePlayer close: a blow up close (bite, sweep, charge, slam)
  popText:(p:T.Vector3,s:string,c:string)=>void;sfx?:(name:string,p:T.Vector3)=>void;onKill:(c:Creature)=>void;onHit:(c:Creature,quiet:boolean)=>void;others:Creature[];
- power?:()=>number;   // damage bonus of the hero's equipment (creatures only ever take hits from the expedition)
+ power?:()=>number;
+ crit?:()=>number;   // 1, or the multiplier of a critical hit rolled now   // damage bonus of the hero's equipment (creatures only ever take hits from the expedition)
  // rooms (shared creatures): who this creature hunts, an attack being prepared here, a hit on a creature another game keeps
  prey?:(from:T.Vector3)=>{p:T.Vector3;ok:boolean};
  onWind?:(c:Creature,move:number,targets:T.Vector3[],emerge:number)=>void;
@@ -555,7 +556,7 @@ export class Creature{
  private tele:T.Mesh[]=[];private dir=new T.Vector3();private hitDone=false;private gait=0;private mv!:Move;private targets:T.Vector3[]=[];private hidden=0;private moveCd=0;
  static ctx:Ctx;static coreColor='#a060ff';
  // shared creatures of a room: netId names it in every game; a puppet goes where the region's keeper says (net)
- netId=0;puppet=false;net={x:0,z:0,h:0,s:'idle' as 'idle'|'chase'|'return'};sent={x:1e9,z:1e9};hurtAt=-9;
+ critShown=false;netId=0;puppet=false;net={x:0,z:0,h:0,s:'idle' as 'idle'|'chase'|'return'};sent={x:1e9,z:1e9};hurtAt=-9;
  private clock=0;private aim=new T.Vector3();private emerge=0;
  constructor(public kind:SpeciesId,x:number,z:number,private scene:T.Scene){
   this.spec=SPECIES[kind] as Spec;this.hp=this.spec.hp;this.g.position.set(x,0,z);this.home.set(x,0,z);this.g.scale.setScalar(this.spec.scale);scene.add(this.g);
@@ -579,12 +580,13 @@ export class Creature{
   const ctx=Creature.ctx;if(this.state==='dead')return;
   if(this.hidden>.6){if(!remote)ctx.popText(this.pos.clone().setY(1),'Soterrado','#9a917f');return;}
   if(!remote)d*=ctx.power?.()??1;const k=this.spec.armor??1;this.flash=.15;
+  if(!remote&&!quiet&&ctx.crit){const c=ctx.crit();if(c>1){d*=c;color='#ffe14a';this.critShown=true;}}
   if(this.puppet){ // shown at once here; life and death are decided by the keeper of the region
-   this.hp=Math.max(.5,this.hp-d*k);this.hurtAt=this.clock;ctx.popText(this.pos.clone().setY(this.look.height*this.spec.scale+.6),String(Math.round(d*k)),color);ctx.onHit(this,quiet);
+   this.hp=Math.max(.5,this.hp-d*k);this.hurtAt=this.clock;ctx.popText(this.pos.clone().setY(this.look.height*this.spec.scale+.6),String(Math.round(d*k))+(this.critShown?'!':''),color);this.critShown=false;ctx.onHit(this,quiet);
    ctx.onRemoteHit?.(this,d,from,push,quiet,Math.max(0,this.slowUntil-this.clock));return;}
   this.hp-=d*k;
   if(!quiet){const dir=this.pos.clone().sub(from).setY(0).normalize();this.vel.addScaledVector(dir,push*(this.boss?.1:k<1?.3:1));}
-  ctx.popText(this.pos.clone().setY(this.look.height*this.spec.scale+.6),String(Math.round(d*k)),color);if(!remote)ctx.onHit(this,quiet);
+  ctx.popText(this.pos.clone().setY(this.look.height*this.spec.scale+.6),String(Math.round(d*k))+(this.critShown?'!':''),color);this.critShown=false;if(!remote)ctx.onHit(this,quiet);
   if(this.state==='idle'||this.state==='return')this.wake();
   if(this.spec.phase2&&this.phase===1&&this.hp<this.spec.hp*.5)this.enrage();
   if(this.hp<=0)this.die(ctx);
@@ -681,7 +683,7 @@ export class Creature{
    this.timer-=dt;const m=this.mv;
    if(m.type==='dash'){this.vel.copy(this.dir).multiplyScalar(14);L.body.position.y=.1;
     ctx.vfx.emit({pos:this.pos.clone().setY(.2),n:1,dir:this.dir.clone().negate(),cone:.6,speed:[.5,1.5],life:[.3,.5],size:[.3,.6],c0:'#6a5a48',c1:'#3a3028',a:[.4,0],drag:2});
-    if(!this.hitDone&&near<this.radius+.6){this.hitDone=true;if(!ctx.invuln())ctx.damagePlayer(m.dmg,this.pos);}}
+    if(!this.hitDone&&near<this.radius+.6){this.hitDone=true;if(!ctx.invuln())ctx.damagePlayer(m.dmg,this.pos,true);}}
    if(m.type==='breath'){const c=m.color??'#cff6ff';for(let i=0;i<6;i++){const a=this.heading+rnd(-m.arc!/2,m.arc!/2);ctx.vfx.emit({pos:this.pos.clone().setY(1.4).addScaledVector(this.dir,1.6),n:1,dir:tmp.set(Math.sin(a),-.08,Math.cos(a)),cone:.05,speed:[8,13],life:[.4,.7],size:[.4,1.2],c0:'#ffffff',c1:c,a:[.8,0],drag:1});}}
    if(this.timer<=0)this.toRecover();
   }else if(this.state==='recover'){
@@ -717,13 +719,13 @@ export class Creature{
   const SND:Record<string,string>={bite:'bite',dash:'dash',spit:'spit',fan:'spit',sweep:'swing',slam:'earth',lob:'fire',breath:'dash',marks:'energy',burrow:'earth'};ctx.sfx?.(SND[m.type]??'hit',this.pos);L.glow.emissiveIntensity=this.spec.body==='golem'?2.4:1.6;
   if(L.sac)L.sac.scale.set(1,1,1);
   const inSector=(r:number,arc:number)=>dist<r+.4&&this.dir.angleTo(to.clone().normalize())<arc/2+.1;
-  if(m.type==='bite'){if(inSector(m.range,m.arc??1.6)&&!ctx.invuln())ctx.damagePlayer(m.dmg+rnd(0,3),this.pos);L.mandibles?.forEach((mm,i)=>mm.rotation.z=(i?1:-1)*.5);if(L.arms)L.arms[0].rotation.x=-1.6;}
-  if(m.type==='sweep'){L.body.rotation.y=.6;ctx.vfx.decal(this.pos.clone().addScaledVector(this.dir,1.2),'#ffae3a',m.range,.4);ctx.vfx.shake=Math.max(ctx.vfx.shake,.2);if(inSector(m.range,m.arc??2.2)&&!ctx.invuln())ctx.damagePlayer(m.dmg,this.pos);}
+  if(m.type==='bite'){if(inSector(m.range,m.arc??1.6)&&!ctx.invuln())ctx.damagePlayer(m.dmg+rnd(0,3),this.pos,true);L.mandibles?.forEach((mm,i)=>mm.rotation.z=(i?1:-1)*.5);if(L.arms)L.arms[0].rotation.x=-1.6;}
+  if(m.type==='sweep'){L.body.rotation.y=.6;ctx.vfx.decal(this.pos.clone().addScaledVector(this.dir,1.2),'#ffae3a',m.range,.4);ctx.vfx.shake=Math.max(ctx.vfx.shake,.2);if(inSector(m.range,m.arc??2.2)&&!ctx.invuln())ctx.damagePlayer(m.dmg,this.pos,true);}
   if(m.type==='breath'){if(inSector(m.range,m.arc??.9)&&!ctx.invuln()){ctx.damagePlayer(m.dmg,this.pos);}}
   if(m.type==='slam'){L.body.position.y=-.1;L.arms?.forEach(a=>a.rotation.x=.3);ctx.vfx.shake=Math.max(ctx.vfx.shake,.4);ctx.vfx.decal(this.pos.clone(),'#ffae3a',m.radius!,.5,1);
    for(let i=0;i<10;i++)ctx.vfx.shard(this.pos.clone().setY(.3),tmp.set(rnd(-1,1),rnd(.8,1.6),rnd(-1,1)).normalize().multiplyScalar(rnd(4,8)),1.2);
    ctx.vfx.puff({pos:this.pos.clone().setY(.4),n:16,speed:[1.5,4],up:.2,life:[.7,1.2],size:[.8,2],c0:'#7a6448',c1:'#3a3028',a:[.5,0],drag:2,spread:m.radius!*.5});
-   if(dist<m.radius!+.3&&!ctx.invuln())ctx.damagePlayer(m.dmg,this.pos);}
+   if(dist<m.radius!+.3&&!ctx.invuln())ctx.damagePlayer(m.dmg,this.pos,true);}
   if(m.type==='spit')this.shoot(ctx,this.dir,m);
   if(m.type==='fan'){const n=m.count??3;for(let i=0;i<n;i++){const a=(i-(n-1)/2)*.32;const d=this.dir.clone().applyAxisAngle(UP,a);this.shoot(ctx,d,m);}}
   if(m.type==='lob')for(const p of this.targets)this.lob(ctx,p,m);

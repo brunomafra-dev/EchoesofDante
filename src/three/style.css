@@ -300,3 +300,5 @@ body.touch #clsname{bottom:110px}
 /* phone: no browser zoom or text selection while playing (double tap on Attack used to zoom the page) */
 html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none}
 #hud,#touch,#touch button,#potbtn,#joy,#optbtn,#bagbtn,#mapbtn{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+.clsinfo .cstats{display:block;margin-top:5px;font-style:normal;font-size:11px;color:#e0b865}

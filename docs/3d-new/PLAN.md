@@ -204,3 +204,17 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - **QA técnico:** `warrior-q.mjs` 12/12 (tecla, botão direito e toque, cercado e depois de apanhar); `touch-hold.mjs` 14/14; `hud-click.mjs`; build.
   - **Limite:** força máxima sempre deixa o Guerreiro mais forte; avaliar o equilíbrio no playtest.
   - **Aprovação humana:** pendente.
+- 29/11, classes com identidade própria (pedido do usuário). As proporções do 2D deixam de valer aqui.
+  - `classes.ts`: `crit` {chance, mult} e `closeTaken`.
+    - Guerreiro: vida 180, defesa 0,35, golpe 22, crítico 5% ×1,5.
+    - Caçador: crítico 25% ×2, +35% de dano de perto.
+    - Astral: crítico 8% ×1,5.
+    - Domador: vida 72, defesa −0,15, crítico 5% ×1,5.
+  - `creatures.ts`:
+    - `damagePlayer(d,from,close)` marca mordida, varrida, investida e pancada como golpes de perto;
+    - `hit()` aplica o crítico só nos golpes do próprio jogo (nunca nos silenciosos, como a queimadura) e mostra "!" em amarelo;
+    - na sala, o seguidor manda o dano já com o crítico.
+  - `main.ts`: o redemoinho do Guerreiro passa a (40+40)/4 = 20 por toque; o card do criador mostra os números; o gancho de teste `hurt(d,close)`.
+  - **QA técnico:** `roles.mjs` 6/6, `warrior-q.mjs` 12/12, regressão de equipamento, build.
+  - **Aberto:** o Domador frágil sofre porque os bichos o caçam direto. Possível próximo passo: a fera chamar a atenção dos bichos, ganhando vida própria (já previsto no HANDOFF).
+  - **Aprovação humana:** pendente.
