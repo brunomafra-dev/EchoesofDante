@@ -1,0 +1,6 @@
+// Art direction switches for the test pages (the default game is unchanged).
+// ?estilo=pintado: the arrival camp in the stylized painted direction chosen on 03/12.
+// ?acabamento: the same camp at the finishing quality aimed for (ambient occlusion, sharp shadows, dense grass, full resolution).
+const QS=new URLSearchParams(location.search);
+export const FINISH=QS.has('acabamento');
+export const PAINTED=QS.get('estilo')==='pintado'||FINISH;

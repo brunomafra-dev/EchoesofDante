@@ -8,7 +8,7 @@ import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {BIOMES,BIOME_ORDER,type BiomeId} from './biomes';
-import type {SpeciesId} from './creatures';
+import {ink,type SpeciesId} from './creatures';
 import {buildShuttle,buildShelter,buildProps,CAMP,shelterPoint,shuttlePoint,type Service} from './camp';
 
 // Regions of Dante: scanned ground and nature (Poly Haven, CC0), procedural alien flora,
@@ -57,10 +57,8 @@ void main(){float r=length(vUv-.5)*2.;float w=sin(vW.x*3.+uT*1.5)*sin(vW.z*2.6-u
 
 type Place=Record<string,{x:number;z:number;s:number;ry:number;tilt:number}[]>;
 // ?estilo=pintado: the arrival camp in the stylized painted direction chosen on 03/12 (test only, the default is unchanged)
-const QS=new URLSearchParams(location.search);
-// ?acabamento: the painted camp at the finishing quality aimed for (ambient occlusion, sharp shadows, dense grass, full resolution)
-export const FINISH=QS.has('acabamento');
-export const PAINTED=QS.get('estilo')==='pintado'||FINISH;
+import {PAINTED,FINISH} from './artstyle';
+export {PAINTED,FINISH};
 const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:string[];own?:boolean}>={
  tree_a:{file:'dead_quiver_trunk',size:5.8,by:'h'},tree_b:{file:'dead_quiver_trunk',size:4.2,by:'h'},alive_a:{file:'quiver_tree_01',size:6,by:'h'},alive_b:{file:'quiver_tree_02',size:4.2,by:'h'},
  log_big:{file:'dead_tree_trunk_02',size:4.6,by:'w',sink:.12},stump_a:{file:'tree_stump_01',size:.8,by:'h'},stump_b:{file:'tree_stump_02',size:.9,by:'h'},log:{file:'dead_tree_trunk',size:3.2,by:'w',sink:.05},
@@ -92,6 +90,7 @@ const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:s
  p_path:{file:'nature-kit',pick:['RockPath_Round_Small_1','RockPath_Round_Small_2','RockPath_Round_Small_3','RockPath_Round_Wide'],size:1,by:'w',own:true},
 };
 const WHITE=new T.Color('#ffffff');
+const INK='#2b241c';   // outline of the painted camp's structures: a warm dark brown, softer than the creatures' black
 // compressed models (meshopt) keep positions and normals as 16-bit integers: back to floats before moving them
 function floatGeometry(g:T.BufferGeometry){
  for(const [name,a] of Object.entries(g.attributes)){
@@ -472,20 +471,20 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
   const gl=new T.Sprite(new T.SpriteMaterial({map:glowTex('rgba(255,170,80,.95)','rgba(255,110,30,.35)'),blending:T.AdditiveBlending,depthWrite:false,transparent:true}));gl.scale.set(5.5,5.5,1);gl.position.set(F.x,.9,F.z);g.add(gl);
   this.fakeLight(F.x,F.z,'#ff8a3c',7,.75,1);this.colliders.push({x:F.x,z:F.z,r:.9});this.flameSpots.push({p:new T.Vector3(F.x,.12,F.z),s:1});
   // the shuttle that brought the expedition
-  const sh=buildShuttle();sh.position.set(CAMP.shuttle.x,0,CAMP.shuttle.z);sh.rotation.y=CAMP.shuttle.ry;g.add(sh);
+  const sh=buildShuttle();sh.position.set(CAMP.shuttle.x,0,CAMP.shuttle.z);sh.rotation.y=CAMP.shuttle.ry;g.add(sh);if(PAINTED)ink(sh,INK);
   for(let x=-6.4;x<=6.6;x+=1.3){const p=shuttlePoint(x,0);this.colliders.push({x:p.x,z:p.z,r:1.85});}
   for(const z of[-2.55,2.55]){const p=shuttlePoint(-4.7,z);this.colliders.push({x:p.x,z:p.z,r:1.25});}
   const door=shuttlePoint(2.3,3.6);this.fakeLight(door.x,door.z,'#ffb070',3.2,.45,0);
   // shelters with their lamps
-  for(const k of ['medic','smith','expedition'] as Service[]){const s=CAMP.shelters[k],b=buildShelter(k);b.position.set(s.x,0,s.z);b.rotation.y=s.ry;g.add(b);
+  for(const k of ['medic','smith','expedition'] as Service[]){const s=CAMP.shelters[k],b=buildShelter(k);b.position.set(s.x,0,s.z);b.rotation.y=s.ry;g.add(b);if(PAINTED)ink(b,INK);
    const m=shelterPoint(k,-1.35,0);this.colliders.push({x:m.x,z:m.z,r:1.5});const f=shelterPoint(k,1.3,-.6);this.colliders.push({x:f.x,z:f.z,r:.9});
    const lp=shelterPoint(k,1.8,.6);this.fakeLight(lp.x,lp.z,'#ffc080',2.6,.35,0);}
-  for(const [x,z,ry] of CAMP.crates){const c=buildProps('crates');c.position.set(x,0,z);c.rotation.y=ry;g.add(c);this.colliders.push({x,z,r:1.2});}
-  for(const [x,z] of CAMP.barrels){const c=buildProps('barrels');c.position.set(x,0,z);g.add(c);this.colliders.push({x:x+.15,z:z+.3,r:.8});}
-  {const d=buildProps('decon'),c=CAMP.decon;d.position.set(c.x,0,c.z);d.rotation.y=c.ry;g.add(d);for(const s of[-1,1])this.colliders.push({x:c.x+s*Math.cos(c.ry),z:c.z-s*Math.sin(c.ry),r:.35});}
+  for(const [x,z,ry] of CAMP.crates){const c=buildProps('crates');c.position.set(x,0,z);c.rotation.y=ry;g.add(c);if(PAINTED)ink(c,INK);this.colliders.push({x,z,r:1.2});}
+  for(const [x,z] of CAMP.barrels){const c=buildProps('barrels');c.position.set(x,0,z);g.add(c);if(PAINTED)ink(c,INK);this.colliders.push({x:x+.15,z:z+.3,r:.8});}
+  {const d=buildProps('decon'),c=CAMP.decon;d.position.set(c.x,0,c.z);d.rotation.y=c.ry;g.add(d);if(PAINTED)ink(d,INK);for(const s of[-1,1])this.colliders.push({x:c.x+s*Math.cos(c.ry),z:c.z-s*Math.sin(c.ry),r:.35});}
   this.pen();
   const lampTex=glowTex('rgba(255,225,170,1)','rgba(255,150,60,.4)');
-  for(const [x,z] of CAMP.floods){const f=buildProps('flood');f.position.set(x,0,z);f.rotation.y=Math.atan2(-x,-z);g.add(f);this.colliders.push({x,z,r:.3});
+  for(const [x,z] of CAMP.floods){const f=buildProps('flood');f.position.set(x,0,z);f.rotation.y=Math.atan2(-x,-z);g.add(f);if(PAINTED)ink(f,INK);this.colliders.push({x,z,r:.3});
    const sp=new T.Sprite(new T.SpriteMaterial({map:lampTex,blending:T.AdditiveBlending,depthWrite:false,transparent:true,opacity:.7}));sp.scale.set(2.2,2.2,1);sp.position.set(x,4.3,z);g.add(sp);}
  }
  // beast pen of the Domador: a ring of posts with a rope, a trough and a green lantern (where a companion is traded)

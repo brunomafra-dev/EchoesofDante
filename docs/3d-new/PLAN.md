@@ -260,4 +260,12 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - **Correção do que dissemos antes:** a imagem por software sai igual à da GPU; falta só velocidade. Fotos paradas de acabamento são possíveis no PC antigo.
   - **Lição:** neste estilo, o acabamento técnico (oclusão, sombra, resolução) muda pouco. O salto vem da arte: estruturas no estilo, vento e luz na folhagem, relevo, composição e cor. A luz calculada no Blender deixa de ser prioridade.
   - **Aprovação humana:** pendente.
+- 03/12, acampamento de vitrine, etapa 2: estruturas no estilo pintado (só com `?estilo=pintado`).
+  - `artstyle.ts` guarda as chaves `PAINTED`/`FINISH` (o `world.ts` reexporta).
+  - `camp.ts`: em modo pintado, o `hullMat` troca o metal gasto por painéis largos pintados (`paintedPanels`), a cor pela paleta `PAINT` e o tecido por uma lona pintada. O `paintRamp` escurece perto do chão e clareia no alto, no espaço do mundo. Sem brilho metálico; as luzes acesas continuam como eram.
+  - `world.ts`: contorno `ink()` marrom-escuro (`#2b241c`) na nave, nas tendas, nas caixas, nos barris, no arco e nos postes.
+  - **QA técnico:** fotos (o casco estourava com o brilho e foi escurecido), regressões de portais e de cliques do HUD, build.
+  - **Ainda destoa:** os humanos realistas (herói e pessoas da base).
+  - **Próxima etapa:** relevo do chão e layout fora do código.
+  - **Aprovação humana:** pendente.
 

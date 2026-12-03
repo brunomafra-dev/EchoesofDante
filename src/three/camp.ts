@@ -2,6 +2,7 @@ import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {Character,type Look} from './character';
+import {PAINTED} from './artstyle';
 
 // Arrival camp of the 2D game rebuilt in 3D: the expedition's landing shuttle (DANTE-01),
 // the three field shelters (Lia · Enfermaria, Ivo · Oficina, Nara · Expedições e cofre),
@@ -55,9 +56,43 @@ function fabric(){
  for(let i=0;i<40;i++){const x=Math.random()*S,y=Math.random()*S,r=10+Math.random()*40,gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,`rgba(70,60,40,${Math.random()*.18})`);gr.addColorStop(1,'rgba(70,60,40,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2);}
  fabricTex=new T.CanvasTexture(c);fabricTex.wrapS=fabricTex.wrapT=T.RepeatWrapping;fabricTex.colorSpace=T.SRGBColorSpace;fabricTex.anisotropy=8;return fabricTex;
 }
+// ---------- painted direction (?estilo=pintado): broad soft panels, no grime, warm colours, a painted light ramp ----------
+let paintedSet:T.CanvasTexture|null=null;
+function paintedPanels(){
+ if(paintedSet)return paintedSet;
+ const S=256,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d')!,rnd=((s:number)=>()=>{s=(s*16807)%2147483647;return s/2147483647;})(11);
+ g.fillStyle='#ffffff';g.fillRect(0,0,S,S);
+ const N=2,cs=S/N;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){const px=x*cs,py=y*cs,t=238+Math.floor(rnd()*17);
+  g.fillStyle=`rgb(${t},${t},${t-3})`;g.fillRect(px+4,py+4,cs-8,cs-8);
+  // a soft lit bevel on top, a soft shade below: the panel reads as a raised plate, drawn not scanned
+  const hi=g.createLinearGradient(0,py+4,0,py+18);hi.addColorStop(0,'rgba(255,255,255,.55)');hi.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=hi;g.fillRect(px+4,py+4,cs-8,14);
+  const lo=g.createLinearGradient(0,py+cs-20,0,py+cs-4);lo.addColorStop(0,'rgba(60,50,40,0)');lo.addColorStop(1,'rgba(60,50,40,.18)');g.fillStyle=lo;g.fillRect(px+4,py+cs-20,cs-8,16);}
+ g.strokeStyle='rgba(70,60,48,.55)';g.lineWidth=5;for(let i=0;i<=N;i++){g.beginPath();g.moveTo(i*cs,0);g.lineTo(i*cs,S);g.stroke();g.beginPath();g.moveTo(0,i*cs);g.lineTo(S,i*cs);g.stroke();}
+ paintedSet=new T.CanvasTexture(c);paintedSet.wrapS=paintedSet.wrapT=T.RepeatWrapping;paintedSet.colorSpace=T.SRGBColorSpace;paintedSet.anisotropy=8;return paintedSet;
+}
+let paintedCloth:T.CanvasTexture|null=null;
+function paintedFabric(){
+ if(paintedCloth)return paintedCloth;const S=128,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d')!;
+ g.fillStyle='#ffffff';g.fillRect(0,0,S,S);
+ for(const x of[S*.33,S*.66]){g.fillStyle='rgba(90,75,50,.28)';g.fillRect(x-3,0,6,S);g.fillStyle='rgba(255,255,255,.5)';g.fillRect(x+3,0,2,S);}
+ paintedCloth=new T.CanvasTexture(c);paintedCloth.wrapS=paintedCloth.wrapT=T.RepeatWrapping;paintedCloth.colorSpace=T.SRGBColorSpace;return paintedCloth;
+}
+// warmer, cleaner colours for the same parts
+const PAINT:Record<string,string>={'hull-light':'#d3c7a8','hull-olive':'#8fa062','hull-dark':'#4c5262','hull-stripe':'#f08a3c',glass:'#2e5468',crate:'#a6a870',white:'#e6dfcc',tent:'#c8b583'};
+// painted light: darker near the ground, a touch brighter up high, read in world space so every part agrees
+function paintRamp(m:T.MeshStandardMaterial){
+ m.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vWY;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWY=(modelMatrix*vec4(transformed,1.)).y;');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vWY;').replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.rgb*=mix(.70,1.06,smoothstep(0.,2.6,vWY));');};
+ m.customProgramCacheKey=()=>'paint-ramp';
+}
 const MATS=new Map<string,T.MeshStandardMaterial>();
 function hullMat(name:string,color:string,o:{rough?:number;metal?:number;emissive?:string;ei?:number;plain?:boolean}={}){
- const k=name;let m=MATS.get(k);if(m)return m;const p=panels();
+ const k=name;let m=MATS.get(k);if(m)return m;
+ if(PAINTED){const lit=!!o.emissive&&o.emissive!=='#000000';
+  m=new T.MeshStandardMaterial({name,color:PAINT[name]??color,roughness:lit?.5:name==='glass'?.35:.9,metalness:name==='glass'?.2:0,map:o.plain||lit?null:paintedPanels(),emissive:o.emissive??'#000000',emissiveIntensity:o.ei??1,envMapIntensity:.35});
+  if(!lit)paintRamp(m);MATS.set(k,m);return m;}
+ const p=panels();
  m=new T.MeshStandardMaterial({name,color,roughness:o.rough??.75,metalness:o.metal??.3,map:o.plain?null:p.map,normalMap:o.plain?null:p.normal,roughnessMap:o.plain?null:p.rough,normalScale:new T.Vector2(.8,.8),emissive:o.emissive??'#000000',emissiveIntensity:o.ei??1,envMapIntensity:.8});
  MATS.set(k,m);return m;
 }
@@ -65,7 +100,7 @@ const M={
  light:()=>hullMat('hull-light','#a3a08f'),olive:()=>hullMat('hull-olive','#6c705a'),dark:()=>hullMat('hull-dark','#34363a',{metal:.5,rough:.6}),
  stripe:()=>hullMat('hull-stripe','#d2682a',{rough:.65,metal:.15}),glass:()=>hullMat('glass','#0b141b',{rough:.08,metal:.9,plain:true}),
  warm:()=>hullMat('warm','#ffcf96',{emissive:'#ffb060',ei:2.2,plain:true}),cyan:()=>hullMat('cyan','#9ff4ff',{emissive:'#4fe6ff',ei:2,plain:true}),
- amber:()=>hullMat('amber','#6a3a1a',{emissive:'#ff7a2a',ei:.55,plain:true}),cloth:()=>{const m=hullMat('tent','#8a8c6a',{rough:.95,metal:0,plain:true});if(!m.map){m.map=fabric();m.needsUpdate=true;}return m;},
+ amber:()=>hullMat('amber','#6a3a1a',{emissive:'#ff7a2a',ei:.55,plain:true}),cloth:()=>{const m=hullMat('tent','#8a8c6a',{rough:.95,metal:0,plain:true});if(!m.map){m.map=PAINTED?paintedFabric():fabric();m.needsUpdate=true;}return m;},
  wood:()=>hullMat('crate','#6f7258',{rough:.85,metal:.1}),white:()=>hullMat('white','#e8e4da',{rough:.7,metal:.05,plain:true}),
  redLight:()=>hullMat('nav-red','#ff4a3a',{emissive:'#ff3a2a',ei:3,plain:true}),greenLight:()=>hullMat('nav-green','#6aff8a',{emissive:'#4aff7a',ei:3,plain:true}),
 };

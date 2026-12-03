@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 03/12/2026 (acampamento pintado, etapa 1b). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 03/12/2026 (acampamento pintado, etapa 2). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -47,10 +47,12 @@ Atualizado em 03/12/2026 (acampamento pintado, etapa 1b). Este arquivo é reescr
   - Ferramentas: `scripts/asset-tools/3d-new/stylized-kit/`.
   - Uso no código: tipos `p_*` em `world.ts`.
 - **Decidir com o usuário:** se as árvores retorcidas vermelhas ficam e o tom do chão.
-- **Próximas etapas, sem a RTX:**
-  1. nave, tendas e caixas no mesmo estilo, que é o maior contraste hoje;
-  2. relevo do chão;
-  3. layout fora do código.
+- **Etapa 2, feita em 03/12** (aguarda avaliação): nave, tendas, caixas, barris, arco e postes pintados. Painéis largos, paleta quente, luz pintada pela altura e contorno marrom (`camp.ts`, `PAINT`/`paintRamp`; `artstyle.ts`).
+- **Plano combinado:** fazer o acampamento completo, inclusive o acabamento, e só depois as outras regiões, uma a uma (arte aqui, acabamento no notebook).
+- **Próximas etapas do acampamento:**
+  1. relevo do chão e layout fora do código (sem a RTX);
+  2. acabamento no notebook: vento, partículas, luz e cor, e o limite de desempenho no celular.
+- **Ainda destoa:** os humanos realistas (herói e pessoas da base). Vai precisar de uma etapa própria.
 - **No notebook (RTX 5060):**
   1. Confirmar que o Chrome do Playwright usa a NVIDIA, e não o SwiftShader.
   2. Medir o desempenho de cada região e fixar um limite para o celular.
