@@ -89,6 +89,39 @@ Novos parâmetros de URL:
 - `?sala=CÓDIGO`: entra numa sala;
 - `?relay=ws://…`: troca o endereço do serviço de salas.
 
+### Atualização de 03/12/2026: mudança para o notebook (RTX 5060)
+
+O usuário vai continuar num notebook com RTX 5060 de 8 GB. As conversas e a memória do Claude Code ficam no computador onde foram feitas e não acompanham o login.
+
+**Fora do Git.** A pasta "Levar para o notebook", na área de trabalho do PC antigo, traz o que fica fora do Git, com um LEIA-ME:
+- os scripts de QA, que vão em `.local/looks/*.mjs`;
+- a aranha licenciada, que vai em `.local/combat188/spider-runtime.*` e nunca pode ser publicada;
+- a memória do Claude.
+
+**Estado em 29/11 (tudo aguarda playtest, salvo os pés da Tripulação, aprovados):**
+- barra de ação no estilo Diablo;
+- portais só quando a seta-guia aponta (desenho de selo de luz);
+- celular: segurar para atacar e sem zoom;
+- Carga do Guerreiro na hora;
+- classes com identidade própria: Guerreiro tanque, Caçador com crítico, Domador frágil;
+- a fera do Domador chama a atenção e tem vida própria.
+
+Detalhes em PLAN.md, 29/11.
+
+**O que segura o visual (análise de 03/12):**
+- arte de cinco fontes sem uma direção única;
+- luz simples, sem luz calculada (bake);
+- chão plano (um disco com textura repetida);
+- cenário posicionado por números no código;
+- o PC antigo não tinha placa de vídeo, então o QA visual saía às cegas.
+
+**Plano proposto para o notebook (aguarda o usuário):**
+1. Confirmar que o Chrome de teste do Playwright usa a NVIDIA, e não o SwiftShader.
+2. Medir o desempenho de cada região e fixar um limite para o celular.
+3. Fazer o acampamento como região de vitrine, com uma direção de arte, relevo e luz calculada no Blender, e depois estender às outras regiões.
+
+O usuário pode mandar links de projetos three.js de referência.
+
 ### Atualização de 29/11/2026: coop com criaturas compartilhadas
 
 Aguarda o deploy manual do Render e o playtest. Veja 28/11 e 29/11 no PLAN.md.
