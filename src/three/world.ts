@@ -4,6 +4,7 @@ import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {BIOMES,BIOME_ORDER,type BiomeId} from './biomes';
@@ -56,7 +57,10 @@ void main(){float r=length(vUv-.5)*2.;float w=sin(vW.x*3.+uT*1.5)*sin(vW.z*2.6-u
 
 type Place=Record<string,{x:number;z:number;s:number;ry:number;tilt:number}[]>;
 // ?estilo=pintado: the arrival camp in the stylized painted direction chosen on 03/12 (test only, the default is unchanged)
-export const PAINTED=new URLSearchParams(location.search).get('estilo')==='pintado';
+const QS=new URLSearchParams(location.search);
+// ?acabamento: the painted camp at the finishing quality aimed for (ambient occlusion, sharp shadows, dense grass, full resolution)
+export const FINISH=QS.has('acabamento');
+export const PAINTED=QS.get('estilo')==='pintado'||FINISH;
 const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:string[];own?:boolean}>={
  tree_a:{file:'dead_quiver_trunk',size:5.8,by:'h'},tree_b:{file:'dead_quiver_trunk',size:4.2,by:'h'},alive_a:{file:'quiver_tree_01',size:6,by:'h'},alive_b:{file:'quiver_tree_02',size:4.2,by:'h'},
  log_big:{file:'dead_tree_trunk_02',size:4.6,by:'w',sink:.12},stump_a:{file:'tree_stump_01',size:.8,by:'h'},stump_b:{file:'tree_stump_02',size:.9,by:'h'},log:{file:'dead_tree_trunk',size:3.2,by:'w',sink:.05},
@@ -128,11 +132,23 @@ export class World{
     diffuseColor*=sampledDiffuseColor;
    #endif`);
   };
-  const ground=new T.Mesh(new T.CircleGeometry(150,64).rotateX(-Math.PI/2),this.gmat);ground.receiveShadow=true;sc.add(ground);
+  const ground=new T.Mesh(new T.CircleGeometry(150,64).rotateX(-Math.PI/2),this.gmat);ground.receiveShadow=true;sc.add(ground);this.groundMesh=ground;
   sc.add(this.group);
   this.composer=new EffectComposer(renderer);
   const size=renderer.getSize(new T.Vector2());this.composer.setPixelRatio(renderer.getPixelRatio());this.composer.setSize(size.x,size.y);
   this.rp=new RenderPass(sc,camera);this.composer.addPass(this.rp);
+  if(FINISH){const ao=new GTAOPass(sc,camera,size.x,size.y);ao.blendIntensity=.9;this.composer.addPass(ao);this.moon.shadow.mapSize.set(4096,4096);
+   // glows, sprites and cut-out leaves are not solid: left out of the occlusion pass (they came out as dark squares)
+   type Over={_renderOverride:(...a:unknown[])=>void};const base=(ao as unknown as Over)._renderOverride.bind(ao);
+   (ao as unknown as Over)._renderOverride=(...a:unknown[])=>{const hid:T.Object3D[]=[];
+    sc.traverse(o=>{if(!o.visible)return;const ms=(o as T.Mesh).material as T.Material|T.Material[]|undefined,list=ms?(Array.isArray(ms)?ms:[ms]):[];
+     if((o as T.Sprite).isSprite||list.some(m=>m.transparent||m.alphaTest>0||m.blending===T.AdditiveBlending)){o.visible=false;hid.push(o);}});
+    base(...a);for(const o of hid)o.visible=true;};}
+  // painted camp: a sky that fades from a pale horizon to a deeper blue overhead
+  this.sky=new T.Mesh(new T.SphereGeometry(165,32,16),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,
+   vertexShader:'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   fragmentShader:'varying vec3 vD;void main(){float h=clamp(vD.y,0.,1.);vec3 hz=vec3(.78,.88,.94),mid=vec3(.58,.77,.92),top=vec3(.38,.62,.87);vec3 c=mix(hz,mid,smoothstep(0.,.25,h));c=mix(c,top,smoothstep(.25,.8,h));gl_FragColor=vec4(pow(c,vec3(2.2)),1.);}'}));
+  this.sky.renderOrder=-1;this.sky.frustumCulled=false;this.sky.visible=false;sc.add(this.sky);
   this.bloom=new UnrealBloomPass(new T.Vector2(size.x,size.y),.34,.5,.8);this.composer.addPass(this.bloom);
   // phones: bloom is the most expensive pass; the grade still runs
   if(matchMedia('(pointer:coarse)').matches)this.bloom.enabled=false;
@@ -151,8 +167,8 @@ export class World{
   this.hemi.color.set(b.hemi[0]);this.hemi.groundColor.set(b.hemi[1]);this.hemi.intensity=b.hemi[2];this.moon.color.set(b.moon[0]);this.moon.intensity=b.moon[1];
   Object.assign(this.gmat,{map:this.tex(b.ground+'_diff.jpg',true),normalMap:this.tex(b.ground+'_nor.jpg',false),roughnessMap:this.tex(b.ground+'_rough.jpg',false)});
   this.gmat.color.set(b.groundTint);this.gmat.normalScale.set(.85,.85);this.gmat.needsUpdate=true;
+  this.groundMesh.material=PAINTED&&id==='camp'?this.paintedGround():this.gmat;this.sky.visible=PAINTED&&id==='camp';
   if(PAINTED&&id==='camp'){
-   Object.assign(this.gmat,{map:this.paintedGround(),normalMap:null,roughnessMap:null});this.gmat.color.set('#ffffff');this.gmat.roughness=1;this.gmat.needsUpdate=true;
    (this.scene.background as T.Color).set('#a8d2ee');fog.color.set('#bcd9ea');fog.density=.0035;
    this.hemi.color.set('#e8f4ff');this.hemi.groundColor.set('#6a7a3a');this.hemi.intensity=1.55;this.moon.color.set('#fff1d2');this.moon.intensity=3.3;
    this.makeEnv('#e8f4ff','#bcd9ea','#6a7a3a');
@@ -174,7 +190,7 @@ export class World{
    for(let i=0;i<18;i++){const a=i/18*6.283+r()*.2,d=ARENA+3+r()*5;put('p_boulder',Math.cos(a)*d,Math.sin(a)*d,.8+r()*.7,(r()-.5)*.3);}
    ring(28,9,ARENA*1.05,(x,z)=>{const s=.5+Math.pow(r(),2)*1.6;put('p_rock',x,z,s,(r()-.5)*.3);if(s>1)col(x,z,s*.6);});
    plants(30,['p_bush']);plants(26,['p_fern','p_plant']);plants(45,['p_flower','p_clover']);plants(12,['p_mush'],.8,1.5);plants(25,['p_pebble'],.7,1.6);
-   this.keepOut=13;plants(320,['p_grass'],.8,1.6);this.keepOut=20;
+   this.keepOut=13;plants(FINISH?1100:420,['p_grass'],.8,1.6);this.keepOut=20;
    // a stone path from the camp to the north gate
    for(let z=-11;z>-33;z-=1.25)put('p_path',(r()-.5)*.8+Math.sin(z*.18)*1.2,z+(r()-.5)*.3,.8+r()*.35);
    this.camp();
@@ -233,7 +249,7 @@ export class World{
   this.makeAir(b.ambient);
  }
  private async loadNature(place:Place,rockTint:string,treeTint:string,tok:number){
-  const m4=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),rc=new T.Color(rockTint),tc=new T.Color(treeTint);
+  const m4=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),rc=new T.Color(rockTint),tc=new T.Color(treeTint),vary=new T.Color();
   const load=(f:string)=>{let p=this.glbCache.get(f);if(!p){p=this.loader.loadAsync(import.meta.env.BASE_URL+'assets/3d-new/nature/'+f+'.glb').then(g=>g.scene);this.glbCache.set(f,p);}return p;};
   type Variant={parts:{geo:T.BufferGeometry;mat:T.Material}[];size:number;h:number};
   for(const [kind,list] of Object.entries(place)){
@@ -248,7 +264,7 @@ export class World{
      top.traverse(o=>{const m=o as T.Mesh;if(!m.isMesh)return;const g=floatGeometry(m.geometry.clone()).applyMatrix4(m.matrixWorld);g.computeBoundingBox();bb.union(g.boundingBox!);
       const mat=m.material as T.MeshStandardMaterial;mat.envMapIntensity=.4;
       // the kit keeps wind masks in its vertex colours (black at the root of a blade): not paint
-      if(src.own&&mat.vertexColors){mat.vertexColors=false;mat.needsUpdate=true;}
+      if(src.own){if(mat.vertexColors){mat.vertexColors=false;mat.needsUpdate=true;}mat.roughness=1;mat.metalness=0;mat.envMapIntensity=.25;}
       // leaves and grass: cut-out instead of blended transparency (no sorting, no overdraw, correct shadows)
       if(mat.transparent){mat.transparent=false;mat.alphaTest=.5;mat.depthWrite=true;mat.needsUpdate=true;}
       parts.push({geo:g,mat});});
@@ -265,7 +281,7 @@ export class World{
     const va=variants[v];
     for(const part of va.parts){const im=new T.InstancedMesh(part.geo,part.mat,ps.length);im.userData.shared=true;
      ps.forEach((p,i)=>{const k=src.size/va.size*p.s;e.set(p.tilt,p.ry,p.tilt*.6);q.setFromEuler(e);
-      m4.compose(new T.Vector3(p.x,-(src.sink??0)*va.h*k,p.z),q,new T.Vector3(k,k,k));im.setMatrixAt(i,m4);im.setColorAt(i,tint);});
+      m4.compose(new T.Vector3(p.x,-(src.sink??0)*va.h*k,p.z),q,new T.Vector3(k,k,k));im.setMatrixAt(i,m4);im.setColorAt(i,src.own?vary.setHSL(.25+(((i*7919+Math.abs(p.x)*13)%17)/17-.5)*.06,.25,.5+(((i*104729+Math.abs(p.z)*7)%13)/13-.5)*.12).lerp(WHITE,.82):tint);});
      im.computeBoundingSphere();im.castShadow=src.size>.7;im.receiveShadow=true;this.group.add(im);}
    }
    if(kind==='elm')this.canopy(list,src.size);
@@ -315,24 +331,50 @@ export class World{
  }
  // ---------- procedural pieces ----------
  private inst(geo:T.BufferGeometry,mat:T.Material,n:number,f:(i:number,m:T.Matrix4)=>void,shadow=true){const im=new T.InstancedMesh(geo,mat,n),m=new T.Matrix4();for(let i=0;i<n;i++){f(i,m);im.setMatrixAt(i,m);}im.castShadow=shadow;im.receiveShadow=true;this.group.add(im);return im;}
- // the painted camp ground: grass in soft patches, a trodden clearing around the fire and paths to the tents and
- // the gates, painted once on a canvas that covers the whole ground disc (300 m, ~0.3 m a pixel)
- private paintedTex:T.CanvasTexture|null=null;
+ // the painted camp ground. Colour comes from a shader: grass that shifts tone over several scales (no blots),
+ // and trodden earth wherever a mask says so, with a firm, irregular edge and a darker rim, as stylized games paint
+ // it. The mask (paths to the tents, the pen and the gates, the clearing round the fire) is a canvas over the disc.
+ groundMesh!:T.Mesh;sky!:T.Mesh;
+ private paintedMat:T.MeshStandardMaterial|null=null;
  private paintedGround(){
-  if(this.paintedTex)return this.paintedTex;
+  if(this.paintedMat)return this.paintedMat;
   const N=1024,cv=document.createElement('canvas');cv.width=cv.height=N;const c=cv.getContext('2d')!,r=rng(77);
   const px=(x:number)=>(x/300+.5)*N,pz=(z:number)=>(z/300+.5)*N,m=N/300;
-  const blob=(x:number,z:number,rad:number,col:string,a:number)=>{const g=c.createRadialGradient(px(x),pz(z),0,px(x),pz(z),rad*m);g.addColorStop(0,col.replace('A',String(a)));g.addColorStop(1,col.replace('A','0'));c.fillStyle=g;c.beginPath();c.arc(px(x),pz(z),rad*m,0,6.283);c.fill();};
-  c.fillStyle='#6f9a3e';c.fillRect(0,0,N,N);
-  for(let i=0;i<1100;i++){const x=(r()-.5)*300,z=(r()-.5)*300;blob(x,z,2+r()*9,r()<.5?'rgba(170,206,92,A)':'rgba(64,108,40,A)',.45+r()*.35);}
-  for(let i=0;i<260;i++){const x=(r()-.5)*300,z=(r()-.5)*300;blob(x,z,.8+r()*2.2,'rgba(196,206,108,A)',.35);}
-  const dirt='rgba(176,148,98,A)',dirt2='rgba(150,122,80,A)';
-  for(let i=0;i<70;i++){const a=r()*6.283,d=Math.sqrt(r())*13;blob(Math.cos(a)*d,Math.sin(a)*d+1,3+r()*4,r()<.6?dirt:dirt2,.55);}
-  const path=(x0:number,z0:number,x1:number,z1:number,w:number)=>{const L=Math.hypot(x1-x0,z1-z0),n=Math.ceil(L/.8);for(let k=0;k<=n;k++){const t=k/n,j=Math.sin(t*9+x1)*.8;blob(x0+(x1-x0)*t+j,z0+(z1-z0)*t,w*(.8+r()*.5),r()<.7?dirt:dirt2,.45);}};
-  path(0,-8,0,-36,1.9);path(0,8,0,36,1.6);
-  for(const s of Object.values(CAMP.shelters))path(0,0,s.x,s.z,1.5);
-  path(0,0,CAMP.pen.x,CAMP.pen.z,1.2);
-  const t=new T.CanvasTexture(cv);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;this.paintedTex=t;return t;
+  const blob=(x:number,z:number,rad:number,a:number)=>{const g=c.createRadialGradient(px(x),pz(z),0,px(x),pz(z),rad*m);g.addColorStop(0,`rgba(255,255,255,${a})`);g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.beginPath();c.arc(px(x),pz(z),rad*m,0,6.283);c.fill();};
+  c.fillStyle='#000';c.fillRect(0,0,N,N);
+  for(let i=0;i<34;i++){const a=r()*6.283,d=Math.sqrt(r())*6.5;blob(CAMP.fire.x+Math.cos(a)*d,CAMP.fire.z+Math.sin(a)*d+1,2.6+r()*2.4,.55);}
+  const path=(x0:number,z0:number,x1:number,z1:number,w:number)=>{const L=Math.hypot(x1-x0,z1-z0),n=Math.ceil(L/.7);for(let k=0;k<=n;k++){const t=k/n,j=Math.sin(t*7+x1)*.9;blob(x0+(x1-x0)*t+j,z0+(z1-z0)*t,w,.55);}};
+  path(0,-6,0,-36,1.5);path(0,6,0,36,1.2);
+  for(const s of Object.values(CAMP.shelters))path(CAMP.fire.x,CAMP.fire.z,s.x,s.z,1.15);
+  path(CAMP.fire.x,CAMP.fire.z,CAMP.pen.x,CAMP.pen.z,1);path(CAMP.fire.x,CAMP.fire.z,CAMP.shuttle.x*.6,CAMP.shuttle.z*.6,1.3);
+  const mask=new T.CanvasTexture(cv);mask.colorSpace=T.NoColorSpace;
+  const mat=new T.MeshStandardMaterial({color:'#ffffff',roughness:1,metalness:0});
+  mat.onBeforeCompile=sh=>{
+   sh.uniforms.uMask={value:mask};
+   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying vec3 vWP;uniform sampler2D uMask;
+float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}
+vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
+ vec2 wp=vWP.xz;float big=fbm(wp*.03),mid=fbm(wp*.16+7.),fine=vn(wp*1.7),tuft=vn(wp*6.5);
+ vec3 grass=mix(lin(vec3(.30,.47,.17)),lin(vec3(.45,.62,.23)),smoothstep(.32,.68,big));
+ grass=mix(grass,lin(vec3(.56,.68,.27)),smoothstep(.58,.8,mid)*.55);
+ grass=mix(grass,lin(vec3(.24,.40,.15)),smoothstep(.62,.85,1.-mid)*.35);
+ grass*=.9+.1*fine+.06*tuft;
+ float m=texture2D(uMask,vec2(wp.x/300.+.5,.5-wp.y/300.)).r,edge=m+(fbm(wp*.7)-.5)*.32;
+ float dirtA=smoothstep(.40,.47,edge),rim=smoothstep(.30,.40,edge)*(1.-dirtA);
+ float worn=fbm(wp*.45),grit=vn(wp*9.),tufts=smoothstep(.72,.8,fbm(wp*1.3+3.))*smoothstep(.75,.55,edge);
+ vec3 dirt=mix(lin(vec3(.66,.55,.38)),lin(vec3(.50,.40,.28)),worn);
+ dirt=mix(dirt,lin(vec3(.42,.34,.24)),smoothstep(.62,.78,fbm(wp*.9+11.))*.5);
+ dirt*=.92+.1*fine+.06*step(.86,grit);
+ dirt=mix(dirt,grass,tufts*.85);
+ vec3 col=mix(grass,dirt,dirtA);col*=1.-rim*.28;
+ diffuseColor.rgb*=col;`);
+  };
+  mat.customProgramCacheKey=()=>'painted-ground';
+  this.paintedMat=mat;return mat;
  }
  private spot(r:()=>number,dMin:number,dMax:number){for(let k=0;k<20;k++){const a=r()*6.283,d=dMin+r()*(dMax-dMin),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.hypot(x-this.fire.x,z-this.fire.z)>5&&Math.hypot(x,z)>Math.max(5,this.keepOut))return{x,z};}return{x:dMax,z:0};}
  private keepOut=0;
@@ -526,6 +568,7 @@ export class World{
   this.air=new T.Points(geo,new T.PointsMaterial({color:c,size:s,transparent:true,opacity:add?.9:.75,depthWrite:false,blending:add?T.AdditiveBlending:T.NormalBlending}));this.air.frustumCulled=false;this.airV=v;this.group.add(this.air);
  }
  update(t:number,dt:number,focus:T.Vector3){
+  if(this.sky.visible)this.sky.position.set(focus.x,0,focus.z);   // within the camera's 200 m reach wherever the hero walks
   for(const gl of this.glows){const k=gl.base*(1+gl.flick*(Math.sin(t*7.1)*.12+Math.sin(t*17.3)*.08));(gl.m.material as T.MeshBasicMaterial).opacity=k;}
   for(const s of this.surfaces)s.uniforms.uT.value+=dt;
   for(const s of this.portalMats)s.uniforms.uT.value+=dt;

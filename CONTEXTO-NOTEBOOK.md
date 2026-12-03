@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 03/12/2026 (acampamento pintado, etapa 1). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 03/12/2026 (acampamento pintado, etapa 1b). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -40,13 +40,15 @@ Atualizado em 03/12/2026 (acampamento pintado, etapa 1). Este arquivo é reescri
 - **Limite aberto:** na sala, o jogo dono das criaturas não vê a fera dos outros jogadores.
 
 ## Próximo passo combinado: acampamento como região de vitrine
-- **Etapa 1, feita em 03/12** (aguarda avaliação, `3d.html?estilo=pintado`): natureza do kit, chão pintado em canvas, céu mais claro. O jogo padrão continua igual.
+- **Etapa 1, feita em 03/12** (aguarda avaliação): natureza do kit, céu em degradê e chão por shader (o primeiro, em canvas, parecia "respingo de tinta"). Teste em `3d.html?estilo=pintado`; o jogo padrão continua igual.
+- **Foto de acabamento:** `3d.html?acabamento=1`, com oclusão, sombra 4K e grama densa; é pesada.
+- **Lição:** neste estilo, a qualidade técnica muda pouco. O salto vem da arte (estruturas, folhagem com vento e luz, relevo, cor). A luz calculada no Blender não é prioridade.
   - Kit: `public/assets/3d-new/nature/nature-kit.glb` (3,3 MB).
   - Ferramentas: `scripts/asset-tools/3d-new/stylized-kit/`.
   - Uso no código: tipos `p_*` em `world.ts`.
 - **Decidir com o usuário:** se as árvores retorcidas vermelhas ficam e o tom do chão.
 - **Próximas etapas, sem a RTX:**
-  1. nave, tendas e caixas no mesmo estilo;
+  1. nave, tendas e caixas no mesmo estilo, que é o maior contraste hoje;
   2. relevo do chão;
   3. layout fora do código.
 - **No notebook (RTX 5060):**

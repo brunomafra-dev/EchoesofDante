@@ -251,4 +251,13 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
     3. layout fora do código;
     4. luz calculada no Blender e acabamento, no notebook com RTX.
   - **Aprovação humana:** pendente.
+- 03/12, acampamento de vitrine, etapa 1b: retorno do usuário ("o piso parece respingo de tinta"; "não sei como vai ficar depois do acabamento").
+  - **Chão:** material próprio (`paintedGround`). A cor vem do shader (grama em fbm de várias escalas), e o canvas virou só a máscara da terra. A borda tem limiar com ruído e contorno escuro; a terra tem partes gastas, grãos e tufos. Clareira menor e trilhas mais finas.
+  - **Céu e folhagem:** céu em degradê (`sky`, segue o herói, dentro dos 200 m da câmera); variação de tom por instância nos modelos do kit.
+  - **`?acabamento`:**
+    - GTAO sem os efeitos transparentes (antes saíam quadrados escuros);
+    - sombra de 4096 px, 1100 tufos de grama e resolução 2× sem o `adapt()`.
+  - **Correção do que dissemos antes:** a imagem por software sai igual à da GPU; falta só velocidade. Fotos paradas de acabamento são possíveis no PC antigo.
+  - **Lição:** neste estilo, o acabamento técnico (oclusão, sombra, resolução) muda pouco. O salto vem da arte: estruturas no estilo, vento e luz na folhagem, relevo, composição e cor. A luz calculada no Blender deixa de ser prioridade.
+  - **Aprovação humana:** pendente.
 
