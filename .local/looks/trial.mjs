@@ -1,0 +1,18 @@
+import {chromium} from 'playwright';
+const b=await chromium.launch({channel:'chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const ctx=await b.newContext({viewport:{width:1000,height:640}});
+const p=await ctx.newPage();p.on('pageerror',e=>console.log('pageerror',e.message));
+await p.goto('http://localhost:5199/3d.html',{waitUntil:'domcontentloaded',timeout:240000});
+await p.evaluate(()=>{localStorage.clear();localStorage.setItem('dante3d.heroes',JSON.stringify({list:[{id:'hReal',name:'Real',look:{sex:'male',skin:1,hair:'short02',hairColor:1,brows:'eyebrow005',outfit:'basic',cloth:0,weapon:'saber',helmet:false},pet:'symbiont',created:1,played:1}],current:'hReal'}));localStorage.setItem('dante3d.missions.hReal',JSON.stringify({active:'survival',done:['recon'],goals:[],credits:20,bosses:[]}));});
+const snap=()=>p.evaluate(()=>Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith('dante3d.')&&k!=='dante3d.help').sort().map(k=>[k,localStorage.getItem(k)])));
+const before=await snap();
+await p.goto('http://localhost:5199/3d.html?teste=fim&cls=astral',{waitUntil:'domcontentloaded',timeout:240000});
+await p.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:240000});await p.waitForTimeout(2000);await p.evaluate(()=>__d3.advance(.5));
+console.log('state',JSON.stringify(await p.evaluate(()=>({lv:__d3.state.level,mode:__d3.state.mode,cls:document.getElementById('clsname').textContent,tracker:document.getElementById('tracker').textContent}))));
+await p.evaluate(()=>__d3.talkTo('lia'));await p.waitForTimeout(300);
+console.log('lia topics',await p.evaluate(()=>[...document.querySelectorAll('#mbody [data-topic]')].map(b=>b.textContent).join(' | ')||document.querySelector('#mbody h3')?.textContent));
+await p.evaluate(()=>__d3.talkTo('ivo'));await p.waitForTimeout(300);
+console.log('ivo topics',await p.evaluate(()=>[...document.querySelectorAll('#mbody [data-topic]')].map(b=>b.textContent).join(' | ')||document.querySelector('#mbody h3')?.textContent));
+await p.evaluate(()=>{document.querySelector('#mbody [data-do="accept"]')?.click();});
+const after=await snap();console.log('real saves untouched',JSON.stringify(before)===JSON.stringify(after));
+await b.close();

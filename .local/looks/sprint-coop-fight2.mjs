@@ -1,0 +1,36 @@
+import {chromium} from 'playwright';
+// two players in a room: a tamer (with beast) and an astral; each must see the other's attacks, skills and the beast
+const out=process.argv[2],U=process.argv[3]??'http://localhost:5211/3d.html';
+const args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];
+const b=await chromium.launch({channel:'chrome',args}),b2=await chromium.launch({channel:'chrome',args});
+const errs=[];const seen={A:new Set(),B:new Set()};
+async function open(q,br,who){const ctx=await br.newContext({viewport:{width:900,height:620}});await ctx.addInitScript(()=>{localStorage.setItem('dante3d.help','1')});
+ const p=await ctx.newPage();p.on('pageerror',e=>{errs.push(e.message);console.log('pageerror',e.message);});
+ p.on('websocket',ws=>{if(!ws.url().includes('coop3d'))return;ws.on('framereceived',f=>{const s=String(f.payload);try{const m=JSON.parse(s);if(m.type==='event')seen[who].add(m.e.k+(m.e.w?':'+m.e.w:''));if(m.type==='state'&&m.s.p)seen[who].add('petstate');}catch{}});});
+ await p.goto(U+q,{waitUntil:'domcontentloaded',timeout:240000});await p.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:240000});await p.waitForTimeout(1200);return p;}
+const A=await open('?auto=1&cls=warrior&nome=Guerreiro',b,'A');
+await A.evaluate(()=>{document.getElementById('optbtn').click();});await A.waitForTimeout(200);
+await A.evaluate(()=>document.getElementById('o-coop').click());await A.waitForTimeout(200);
+await A.evaluate(()=>document.getElementById('c-host').click());
+await A.waitForFunction(()=>document.querySelector('#modal .roomcode'),null,{timeout:90000});
+const code=await A.evaluate(()=>document.querySelector('#modal .roomcode').textContent);console.log('room',code);
+await A.evaluate(()=>document.getElementById('mclose').click());
+const B=await open(`?auto=1&cls=hunter&nome=Cacador&sala=${code}`,b2,'B');
+for(let i=0;i<90&&!(await B.evaluate(()=>document.getElementById('roomchip').classList.contains('on')));i++)await B.waitForTimeout(1000);
+console.log('B chip',await B.evaluate(()=>document.getElementById('roomchip').textContent));
+await A.evaluate(()=>{__d3.npcs(false);__d3.tp(2,-2);});await B.evaluate(()=>{__d3.npcs(false);__d3.tp(-2,3);});
+const both=async(n,ms=60)=>{for(let i=0;i<n;i++){await A.evaluate(()=>__d3.advance(.1));await B.evaluate(()=>__d3.advance(.1));await A.waitForTimeout(ms);}};
+await both(10);
+console.log('B sees',JSON.stringify(await B.evaluate(()=>__d3.peerInfo())));
+await A.evaluate(()=>{__d3.aim(-6,-8);__d3.tryAttack();});await A.evaluate(()=>__d3.advance(.5));await both(2,120);
+await A.evaluate(()=>__d3.advance(1.5));
+await A.evaluate(()=>{__d3.skill(.7);});await A.evaluate(()=>__d3.advance(.75));await both(1,150);
+await B.evaluate(()=>{__d3.cam(-2,6,9,0,1,-3);__d3.advance(.15);});await B.waitForTimeout(300);
+await B.screenshot({path:`${out}/g1-hunter-sees-warrior-whirl.png`});
+await both(8,80);
+await B.evaluate(()=>{__d3.cam();__d3.aim(6,-6);__d3.skill();});await B.evaluate(()=>__d3.advance(.7));await both(1,150);
+await A.evaluate(()=>{__d3.cam(2,6,10,0,1,0);__d3.advance(.4);});await A.waitForTimeout(300);
+await A.screenshot({path:`${out}/g2-warrior-sees-hunter-beam.png`});
+console.log('events seen by A',[...seen.A].join(' '),'| by B',[...seen.B].join(' '));
+console.log('errors',errs.length);
+await b.close();await b2.close();

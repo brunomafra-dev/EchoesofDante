@@ -1,0 +1,22 @@
+import {chromium} from 'playwright';
+const browser=await chromium.launch({channel:'chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const page=await browser.newPage({viewport:{width:1100,height:650}});
+await page.addInitScript(()=>{try{localStorage.setItem('dante3d.help','1')}catch{}});page.on('pageerror',e=>console.log('pageerror',e.message));
+await page.goto('http://localhost:5199/3d.html',{waitUntil:'domcontentloaded',timeout:240000});
+await page.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:180000});
+await page.evaluate(async()=>{const d=window.__d3;await d.change({weapon:'saber',outfit:'basic'});d.enter();d.goBiome('springs');});
+await page.waitForTimeout(3000);
+const r=await page.evaluate(()=>{const d=window.__d3,out=[];
+ const H=d.habs()[0];const snap=(tag)=>out.push(tag+' '+H.alive.map(e=>e.kind+':'+e.state+':'+Math.round(e.hp)+'/'+e.spec.hp+'@'+e.pos.x.toFixed(1)+','+e.pos.z.toFixed(1)).join(' | '));
+ out.push('hab '+H.x.toFixed(1)+','+H.z.toFixed(1)+' '+H.kinds.join(','));
+ snap('start');
+ d.tp(H.x-Math.sign(H.x)*14,H.z);d.advance(1);snap('at14m');
+ d.tp(H.x-Math.sign(H.x)*8,H.z);d.advance(.5);snap('at8m');
+ H.alive[0].hit(30,H.alive[0].pos.clone().setX(H.x-Math.sign(H.x)*8));d.advance(.1);
+ d.tp(H.x-Math.sign(H.x)*40,H.z-Math.sign(H.z)*10);d.advance(1.5);snap('player fled');
+ d.advance(8);snap('after 8s');
+ // other habitats untouched?
+ out.push('others idle: '+d.habs().slice(1).every(h=>h.alive.every(e=>e.state==='idle')));
+ return out;});
+console.log(r.join('\n'));
+await browser.close();

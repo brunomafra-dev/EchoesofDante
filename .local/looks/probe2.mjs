@@ -1,0 +1,12 @@
+import {chromium} from 'playwright';
+const browser=await chromium.launch({channel:'chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const page=await browser.newPage({viewport:{width:900,height:550}});
+await page.addInitScript(()=>{try{localStorage.setItem('dante3d.help','1')}catch{}});
+page.on('pageerror',e=>console.log('PAGEERROR',e.message));
+await page.goto('http://localhost:5199/3d.html',{waitUntil:'domcontentloaded',timeout:240000});
+await page.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:180000});
+const raf=()=>page.evaluate(()=>new Promise(res=>{let n=0;const t0=performance.now();const f=()=>{n++;if(performance.now()-t0<2000)requestAnimationFrame(f);else res([n,window.__d3.hero.mixer.time.toFixed(2)]);};requestAnimationFrame(f);}));
+console.log('creator',await raf());
+await page.evaluate(async()=>{const d=window.__d3;await d.change({weapon:'saber'});d.enter();});
+console.log('play',await raf());console.log('play2',await raf());
+await browser.close();

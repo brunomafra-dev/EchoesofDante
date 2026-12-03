@@ -1,0 +1,10 @@
+import {chromium} from 'playwright';
+const browser=await chromium.launch({channel:'chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const page=await browser.newPage({viewport:{width:900,height:550}});
+await page.addInitScript(()=>{try{localStorage.setItem('dante3d.help','1')}catch{}});
+page.on('pageerror',e=>console.log('PAGEERROR',e.message));
+await page.goto('http://localhost:5199/3d.html'+(process.argv[2]||''),{waitUntil:'domcontentloaded',timeout:240000});
+await page.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:180000});
+console.log(await page.evaluate(async()=>{const d=window.__d3;await d.change({weapon:'saber'});d.enter();d.goBiome(window.__B||'valley');d.tp(0,0);d.perf(5);const a=d.perf(10);
+ const H=d.habs?d.habs()[0]:null;if(H)d.tp(H.x*.75,H.z*.75);d.perf(5);const b=d.perf(10);const c=d.perf(20);const t0=performance.now();for(let i=0;i<20;i++)d.advance(1/30);const adv=(performance.now()-t0)/20;return JSON.stringify({start:a,nearPack:b,again:c,advMs:adv.toFixed(1)});}));
+await browser.close();

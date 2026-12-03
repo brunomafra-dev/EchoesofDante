@@ -1,0 +1,18 @@
+import {chromium} from 'playwright';
+const out=process.argv[2];
+const b=await chromium.launch({channel:'chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const ctx=await b.newContext({viewport:{width:1100,height:700}});await ctx.addInitScript(()=>{localStorage.setItem('dante3d.help','1')});
+const p=await ctx.newPage();p.on('pageerror',e=>console.log('pageerror',e.message));
+const ready=()=>p.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:240000});
+await p.goto('http://localhost:5199/3d.html?auto=1&cls=astral&nome=Vitrine',{waitUntil:'domcontentloaded',timeout:240000});await ready();await p.waitForTimeout(800);
+await p.evaluate(()=>{const g=__d3.gear();for(const id of ['glacier-armor','sirocco-helmet','forest-boots','glacier-focus']){g.take(id);g.equip(g.bag.find(i=>i.id===id).uid);}__d3.refreshGear();});
+await p.goto('http://localhost:5199/3d.html',{waitUntil:'domcontentloaded',timeout:240000});await ready();await p.waitForTimeout(3000);console.log('selecting',await p.evaluate(()=>document.body.className));
+await p.screenshot({path:`${out}/s1-select.png`});
+await p.evaluate(()=>document.getElementById('s-edit').click());await p.waitForTimeout(2500);await p.screenshot({path:`${out}/s2-creator-edit.png`});
+await p.evaluate(()=>document.getElementById('back').click());await p.waitForTimeout(2500);await p.screenshot({path:`${out}/s3-select-again.png`});
+await p.evaluate(()=>document.getElementById('s-play').click());await p.waitForTimeout(1500);await p.evaluate(()=>__d3.advance(.5));
+await p.evaluate(()=>{__d3.npcs(false);__d3.openGear();});await p.waitForTimeout(200);
+await p.evaluate(()=>document.querySelector('#mbody [data-un="armor"]').click());await p.evaluate(()=>document.getElementById('mclose').click());
+await p.evaluate(()=>{__d3.advance(.1);});await p.waitForTimeout(500);await p.screenshot({path:`${out}/s4-play-torso-off.png`});
+console.log(JSON.stringify(await p.evaluate(()=>__d3.state.worn)));
+await b.close();

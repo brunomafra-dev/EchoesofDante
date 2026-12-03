@@ -1,0 +1,21 @@
+import {chromium} from 'playwright';
+// how long does a game go without sending its state? alone first, then while a second browser loads the game
+const U='http://localhost:5211/3d.html';
+const args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];
+const b1=await chromium.launch({channel:'chrome',args}),b2=await chromium.launch({channel:'chrome',args});
+const A=await (await b1.newContext({viewport:{width:640,height:440}})).newPage();const sent=[];
+A.on('websocket',ws=>ws.on('framesent',f=>{if(String(f.payload).includes('"state"'))sent.push(Date.now());}));
+await A.addInitScript(()=>{localStorage.setItem('dante3d.help','1');window.__frames=[];const raf=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=cb=>raf(t=>{window.__frames.push(performance.now());cb(t);});});
+await A.goto(U+'?auto=1&livre&cls=hunter&nome=Ana',{timeout:300000});await A.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:300000});
+await A.evaluate(()=>document.getElementById('optbtn').click());await A.waitForTimeout(200);await A.evaluate(()=>document.getElementById('o-coop').click());await A.waitForTimeout(200);await A.evaluate(()=>document.getElementById('c-host').click());
+await A.waitForFunction(()=>document.querySelector('#modal .roomcode'),null,{timeout:90000});const code=await A.evaluate(()=>document.querySelector('#modal .roomcode').textContent);
+await A.evaluate(()=>{document.getElementById('mclose').click();__d3.goBiome('dunes');});
+const report=async(label,t0)=>{const s=sent.filter(t=>t>=t0);let gap=0;for(let i=1;i<s.length;i++)gap=Math.max(gap,s[i]-s[i-1]);
+ const f=await A.evaluate(t=>{const now=performance.now(),fr=window.__frames.filter(x=>x>=now-t);let g=0;for(let i=1;i<fr.length;i++)g=Math.max(g,fr[i]-fr[i-1]);return{frames:fr.length,maiorPausaEntreQuadros:Math.round(g)};},Date.now()-t0);
+ console.log(label,`· estados enviados ${s.length} · maior intervalo ${gap} ms ·`,JSON.stringify(f),'· visível',await A.evaluate(()=>document.visibilityState));};
+let t0=Date.now();await A.waitForTimeout(20000);await report('A sozinha, parada, 20 s',t0);
+t0=Date.now();const B=await (await b2.newContext({viewport:{width:640,height:440}})).newPage();await B.addInitScript(()=>localStorage.setItem('dante3d.help','1'));
+await B.goto(U+`?auto=1&livre&cls=warrior&nome=Beto&sala=${code}`,{timeout:300000});await B.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:300000});
+await report(`enquanto o Beto carregava (${Math.round((Date.now()-t0)/1000)} s)`,t0);
+await B.evaluate(()=>__d3.goBiome('dunes'));t0=Date.now();await A.waitForTimeout(20000);await report('os dois nas dunas, parados, 20 s',t0);
+await b1.close();await b2.close();

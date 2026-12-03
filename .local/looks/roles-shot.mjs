@@ -1,0 +1,11 @@
+import {chromium} from 'playwright';
+const out=process.argv[2];const b=await chromium.launch({channel:'chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const p=await (await b.newContext({viewport:{width:1100,height:640}})).newPage();await p.addInitScript(()=>localStorage.setItem('dante3d.help','1'));
+await p.goto('http://localhost:5211/3d.html?cls=xenobinder&nome=X',{timeout:300000});await p.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:300000});await p.waitForTimeout(1200);
+if(await p.locator('#s-new').isVisible())await p.click('#s-new');await p.waitForTimeout(800);
+console.log(await p.evaluate(()=>document.getElementById('o-clsinfo')?.innerText));
+await p.screenshot({path:`${out}/criador-domador.png`});
+const q=await (await b.newContext({viewport:{width:1100,height:640}})).newPage();await q.addInitScript(()=>localStorage.setItem('dante3d.help','1'));
+await q.goto('http://localhost:5211/3d.html?auto=1&livre&cls=hunter&nome=C',{timeout:300000});await q.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:300000});
+await q.evaluate(()=>{__d3.goBiome('dunes');__d3.tp(0,30);const e=__d3.spawn(0,26,'iceCarapace');e.hp=e.hpMax=1e6;for(let i=0;i<14;i++)setTimeout(()=>e.hit(30,e.pos.clone().setX(5),undefined,false,0),i*120);});
+await q.waitForTimeout(1800);await q.screenshot({path:`${out}/critico-cacador.png`});await b.close();

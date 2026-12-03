@@ -1,0 +1,10 @@
+import {chromium} from 'playwright';
+const browser=await chromium.launch({channel:'chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const page=await browser.newPage({viewport:{width:900,height:550}});
+await page.addInitScript(()=>{try{localStorage.setItem('dante3d.help','1')}catch{}});page.on('pageerror',e=>console.log('pageerror',e.message));
+await page.goto('http://localhost:5199/3d.html',{waitUntil:'domcontentloaded',timeout:240000});
+await page.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:180000});
+console.log(await page.evaluate(async()=>{const d=window.__d3;await d.change({weapon:'saber',outfit:'basic'});d.enter();d.goBiome('springs');
+ for(const e of d.list())e.g.removeFromParent();d.list().length=0;const c=d.spawn(0,-7,'crawler');d.tp(0,0);d.aim(0,-7);d.tryAttack();const out=[];
+ for(let i=0;i<12;i++){d.advance(.1);out.push(`${(i*.1+.1).toFixed(1)} z=${d.state.pos[2].toFixed(2)} anim=${d.state.anim} c=${c.pos.z.toFixed(2)} hp=${Math.round(c.hp)}`);}return out.join('\n');}));
+await browser.close();

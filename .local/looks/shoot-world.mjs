@@ -1,0 +1,15 @@
+import {chromium} from 'playwright';
+import {wait,state,go,interact,close} from '../../scripts/qa-arrival196-support.mjs';
+const base='http://localhost:5199';
+const browser=await chromium.launch({channel:'chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-timer-throttling']});
+const p=await browser.newPage({viewport:{width:1440,height:900}});p.setDefaultTimeout(240000);
+p.on('pageerror',e=>console.log('pageerror',e.message));
+const shot=async n=>{await wait(1800);await p.screenshot({path:`.local/looks/world-${n}.png`});console.log('shot',n);};
+await p.goto(base+'/arrival-3d.html?inspect=1&look=arpg');
+await p.locator('#start:enabled').waitFor();await p.locator('#name').fill('Aurora');await p.locator('#female').click();await p.locator('#start:enabled').waitFor();await p.locator('#start').click();
+await wait(3000);await shot('camp');
+let s=await state(p);console.log('keys',Object.keys(s).join(','));
+await go(p,[30,20]);await interact(p,'portal');await wait(3500);await shot('forest-entry');
+s=await state(p);console.log('zone',s.trial.zone,'pos',s.position.map(v=>+v.toFixed(1)).join(','));
+const mon=s.hollows||s.creatures||s.enemies||s.hollow;console.log('monsters',JSON.stringify(mon)?.slice(0,400));
+await browser.close();

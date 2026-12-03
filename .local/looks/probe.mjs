@@ -1,0 +1,13 @@
+import {chromium} from 'playwright';
+const browser=await chromium.launch({channel:'chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const page=await browser.newPage({viewport:{width:900,height:550}});
+await page.addInitScript(()=>{try{localStorage.setItem('dante3d.help','1')}catch{}});
+page.on('pageerror',e=>console.log('PAGEERROR',e.message,e.stack?.split('\n').slice(0,3).join(' | ')));page.on('console',m=>{if(m.type()==='error')console.log('CONSOLE',m.text())});
+await page.goto('http://localhost:5199/3d.html',{waitUntil:'domcontentloaded',timeout:240000});
+await page.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:180000});
+const f=()=>page.evaluate(()=>[window.__d3.hero.mixer.time.toFixed(2),document.visibilityState,document.hasFocus()]);
+console.log('creator fps',await f());await page.waitForTimeout(1500);console.log('creator fps2',await f());
+await page.evaluate(async()=>{const d=window.__d3;await d.change({weapon:'saber'});d.enter();});await page.waitForTimeout(2000);console.log('play fps',await f());
+await page.evaluate(()=>window.__d3.goBiome('camp'));await page.waitForTimeout(2000);console.log('after goBiome',await f());
+await page.waitForTimeout(2000);console.log('later',await f());
+await browser.close();

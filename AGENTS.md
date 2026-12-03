@@ -4,6 +4,10 @@
 
 Ao final de cada sprint, entregue um link direto para testar especificamente a mudança e registre-o em `test-library.html`. O teste deve preservar personagens e progresso reais. Aguarde a validação do usuário antes de iniciar a etapa seguinte. Informe separadamente QA técnico e aprovação humana.
 
+## Contexto entre computadores
+
+O usuário alterna entre computadores, e as conversas não acompanham o login. A cada entrega que mude o estado, as regras, o próximo passo ou as lições de QA, atualize `CONTEXTO-NOTEBOOK.md` seguindo a skill `.claude/skills/contexto-notebook/SKILL.md`. Reescreva em vez de acumular e mantenha o arquivo curto. Ele sobe no mesmo commit da entrega. Ao começar num computador novo, leia esse arquivo primeiro.
+
 ## 3D novo
 
 Para continuar o 3D novo (`3d.html`, `src/three/`), leia primeiro [docs/3d-new/HANDOFF.md](docs/3d-new/HANDOFF.md) (estado atual, próximos passos, como testar) e depois [docs/3d-new/PLAN.md](docs/3d-new/PLAN.md).

@@ -1,0 +1,12 @@
+import {chromium} from 'playwright';
+const browser=await chromium.launch({channel:'chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const p=await browser.newPage({viewport:{width:1000,height:640}});p.on('pageerror',e=>console.log('pageerror',e.message));
+await p.addInitScript(()=>{localStorage.setItem('dante3d.help','1');localStorage.setItem('dante3d.heroes',JSON.stringify({list:[{id:'hx',name:'Dom',look:{sex:'male',skin:1,hair:'short02',hairColor:1,brows:'eyebrow005',outfit:'basic',cloth:0,weapon:'conductor',helmet:false},pet:'frostling',created:1,played:1}],current:'hx'}));});
+await p.goto('http://localhost:5199/3d.html?bestiario',{waitUntil:'domcontentloaded',timeout:240000});
+await p.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:240000});await p.waitForTimeout(1500);
+console.log('bestiary pet',JSON.stringify(await p.evaluate(()=>({pet:__d3.state.pet,name:document.getElementById('b-name').textContent}))));
+await p.goto('http://localhost:5199/3d.html?auto=1',{waitUntil:'domcontentloaded',timeout:240000});
+await p.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:240000});
+await p.evaluate(()=>{__d3.goBiome('domain');});await p.waitForTimeout(2500);
+await p.evaluate(()=>{__d3.tp(0,30);});const r=await p.evaluate(()=>{for(let i=0;i<20;i++)__d3.advance(1);const s=__d3.state;return{biome:s.biome,hp:Math.round(s.hp),dead:s.dead,pet:s.pet,kills:s.kills,pf:__d3.perf(5)};});console.log('domain run',JSON.stringify(r));
+await browser.close();

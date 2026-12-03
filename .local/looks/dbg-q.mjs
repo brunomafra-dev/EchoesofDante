@@ -1,0 +1,11 @@
+import {chromium} from 'playwright';
+const b=await chromium.launch({channel:'chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const ctx=await b.newContext({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:2});await ctx.addInitScript(()=>{localStorage.setItem('dante3d.help','1');window.__ev=[];for(const t of ['pointerdown','pointerup','pointercancel'])addEventListener(t,e=>window.__ev.push(t+':'+e.pointerId+':'+(e.target.id||e.target.tagName)),true);});
+const p=await ctx.newPage();const cdp=await ctx.newCDPSession(p);const touch=(type,pts)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pts});
+await p.goto(`http://localhost:5211/3d.html?auto=1&livre&cls=warrior&nome=Q${process.argv[2]??''}`,{timeout:300000});await p.waitForFunction(()=>window.__d3&&!document.getElementById('loading'),null,{timeout:300000});
+await p.evaluate(()=>{__d3.goBiome('dunes');__d3.tp(0,26);});await p.waitForTimeout(1000);
+const r=await p.locator('#t-q').boundingBox();const q={x:r.x+r.width/2,y:r.y+r.height/2};
+await touch('touchStart',[{x:q.x,y:q.y,id:4}]);await p.evaluate(()=>__d3.advance(.6));console.log('segurando',await p.evaluate(()=>__d3.state.anim));
+await touch('touchEnd',[]);await p.evaluate(()=>__d3.advance(.2));console.log('soltou',await p.evaluate(()=>__d3.state.anim),await p.evaluate(()=>window.__ev.join(' ')));
+await p.waitForTimeout(400);console.log('cd',await p.evaluate(()=>document.getElementById('t-q').className));
+await b.close();
