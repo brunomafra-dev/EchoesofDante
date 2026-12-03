@@ -5,6 +5,7 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {BIOMES,BIOME_ORDER,type BiomeId} from './biomes';
 import type {SpeciesId} from './creatures';
 import {buildShuttle,buildShelter,buildProps,CAMP,shelterPoint,shuttlePoint,type Service} from './camp';
@@ -54,7 +55,9 @@ void main(){float r=length(vUv-.5)*2.;float w=sin(vW.x*3.+uT*1.5)*sin(vW.z*2.6-u
  float a=smoothstep(1.,.88,r)*.88;gl_FragColor=vec4(c,a);}`;
 
 type Place=Record<string,{x:number;z:number;s:number;ry:number;tilt:number}[]>;
-const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number}>={
+// ?estilo=pintado: the arrival camp in the stylized painted direction chosen on 03/12 (test only, the default is unchanged)
+export const PAINTED=new URLSearchParams(location.search).get('estilo')==='pintado';
+const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:string[];own?:boolean}>={
  tree_a:{file:'dead_quiver_trunk',size:5.8,by:'h'},tree_b:{file:'dead_quiver_trunk',size:4.2,by:'h'},alive_a:{file:'quiver_tree_01',size:6,by:'h'},alive_b:{file:'quiver_tree_02',size:4.2,by:'h'},
  log_big:{file:'dead_tree_trunk_02',size:4.6,by:'w',sink:.12},stump_a:{file:'tree_stump_01',size:.8,by:'h'},stump_b:{file:'tree_stump_02',size:.9,by:'h'},log:{file:'dead_tree_trunk',size:3.2,by:'w',sink:.05},
  branches:{file:'dry_branches_medium_01',size:1.6,by:'w'},branch:{file:'dead_quiver_branch_01',size:1.4,by:'w'},
@@ -67,7 +70,34 @@ const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number}>={
  grass_clump:{file:'grass_medium_02',size:.9,by:'w'},rooibos:{file:'wild_rooibos_bush',size:1.3,by:'w'},succulent:{file:'cheiridopsis_succulent',size:.6,by:'w'},roots:{file:'root_cluster_01',size:2.2,by:'w',sink:.1},
  cliff:{file:'mountainside',size:18,by:'w',sink:.05},cliff_b:{file:'namaqualand_cliff_01',size:12,by:'w',sink:.05},rock_face:{file:'rock_face_01',size:5,by:'w',sink:.1},rock_face_b:{file:'rock_face_02',size:5,by:'w',sink:.1},
  big_boulder:{file:'namaqualand_boulder_02',size:2.4,by:'w',sink:.2},
+ // stylized painted nature: Quaternius' Stylized Nature MegaKit (CC0), packed in one file (nature-kit.glb); own colours, no tint
+ p_tree:{file:'nature-kit',pick:['CommonTree_1','CommonTree_2','CommonTree_3','CommonTree_4','CommonTree_5'],size:7.5,by:'h',own:true},
+ p_pine:{file:'nature-kit',pick:['Pine_1','Pine_2','Pine_3','Pine_4','Pine_5'],size:8.5,by:'h',own:true},
+ p_twisted:{file:'nature-kit',pick:['TwistedTree_1','TwistedTree_2','TwistedTree_3'],size:6.5,by:'h',own:true},
+ p_dead:{file:'nature-kit',pick:['DeadTree_1','DeadTree_2'],size:5.5,by:'h',own:true},
+ p_bush:{file:'nature-kit',pick:['Bush_Common','Bush_Common_Flowers'],size:1.9,by:'w',own:true},
+ p_fern:{file:'nature-kit',pick:['Fern_1'],size:1.4,by:'w',own:true},
+ p_plant:{file:'nature-kit',pick:['Plant_1','Plant_7','Plant_1_Big','Plant_7_Big'],size:1.1,by:'w',own:true},
+ p_clover:{file:'nature-kit',pick:['Clover_1','Clover_2'],size:.6,by:'w',own:true},
+ p_grass:{file:'nature-kit',pick:['Grass_Common_Short','Grass_Common_Tall','Grass_Wispy_Short','Grass_Wispy_Tall'],size:.75,by:'w',own:true},
+ p_flower:{file:'nature-kit',pick:['Flower_3_Group','Flower_4_Group'],size:.7,by:'w',own:true},
+ p_mush:{file:'nature-kit',pick:['Mushroom_Common'],size:.35,by:'w',own:true},
+ p_rock:{file:'nature-kit',pick:['Rock_Medium_1','Rock_Medium_2','Rock_Medium_3'],size:1.6,by:'w',sink:.1,own:true},
+ p_boulder:{file:'nature-kit',pick:['Rock_Medium_1','Rock_Medium_2','Rock_Medium_3'],size:7.5,by:'w',sink:.12,own:true},
+ p_pebble:{file:'nature-kit',pick:['Pebble_Round_1','Pebble_Round_2','Pebble_Round_3','Pebble_Round_4','Pebble_Round_5'],size:.35,by:'w',own:true},
+ p_path:{file:'nature-kit',pick:['RockPath_Round_Small_1','RockPath_Round_Small_2','RockPath_Round_Small_3','RockPath_Round_Wide'],size:1,by:'w',own:true},
 };
+const WHITE=new T.Color('#ffffff');
+// compressed models (meshopt) keep positions and normals as 16-bit integers: back to floats before moving them
+function floatGeometry(g:T.BufferGeometry){
+ for(const [name,a] of Object.entries(g.attributes)){
+  if(a instanceof T.BufferAttribute&&a.array instanceof Float32Array&&!a.normalized)continue;
+  const n=a.count,k=a.itemSize,out=new Float32Array(n*k);
+  for(let i=0;i<n;i++){out[i*k]=a.getX(i);if(k>1)out[i*k+1]=a.getY(i);if(k>2)out[i*k+2]=a.getZ(i);if(k>3)out[i*k+3]=a.getW(i);}
+  g.setAttribute(name,new T.BufferAttribute(out,k));
+ }
+ return g;
+}
 const ROCKS=['rock_a','rock_b','rock_c','rock_d','set_1','set_2'];
 
 export class World{
@@ -78,7 +108,7 @@ export class World{
  private glows:{m:T.Mesh;base:number;flick:number}[]=[];private surfaces:T.ShaderMaterial[]=[];
  private air:T.Points|null=null;private airV:Float32Array|null=null;private airKind='none';
  private pmrem:T.PMREMGenerator;private envRT:T.WebGLRenderTarget|null=null;
- private loader=new GLTFLoader();private glbCache=new Map<string,Promise<T.Group>>();
+ private loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);private glbCache=new Map<string,Promise<T.Group>>();
  constructor(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera){
   this.pmrem=new T.PMREMGenerator(renderer);
   const sc=this.scene;sc.background=new T.Color('#10151d');sc.fog=new T.FogExp2('#10151d',.03);
@@ -121,7 +151,12 @@ export class World{
   this.hemi.color.set(b.hemi[0]);this.hemi.groundColor.set(b.hemi[1]);this.hemi.intensity=b.hemi[2];this.moon.color.set(b.moon[0]);this.moon.intensity=b.moon[1];
   Object.assign(this.gmat,{map:this.tex(b.ground+'_diff.jpg',true),normalMap:this.tex(b.ground+'_nor.jpg',false),roughnessMap:this.tex(b.ground+'_rough.jpg',false)});
   this.gmat.color.set(b.groundTint);this.gmat.normalScale.set(.85,.85);this.gmat.needsUpdate=true;
-  this.makeEnv(b.hemi[0],b.bg,b.hemi[1]);
+  if(PAINTED&&id==='camp'){
+   Object.assign(this.gmat,{map:this.paintedGround(),normalMap:null,roughnessMap:null});this.gmat.color.set('#ffffff');this.gmat.roughness=1;this.gmat.needsUpdate=true;
+   (this.scene.background as T.Color).set('#a8d2ee');fog.color.set('#bcd9ea');fog.density=.0035;
+   this.hemi.color.set('#e8f4ff');this.hemi.groundColor.set('#6a7a3a');this.hemi.intensity=1.55;this.moon.color.set('#fff1d2');this.moon.intensity=3.3;
+   this.makeEnv('#e8f4ff','#bcd9ea','#6a7a3a');
+  }else this.makeEnv(b.hemi[0],b.bg,b.hemi[1]);
   const r=rng(11+id.length*7),place:Place={};
   const put=(kind:string,x:number,z:number,s:number,tilt=0)=>{(place[kind]??=[]).push({x,z,s,ry:r()*6.283,tilt});};
   this.keepOut=id==='camp'?20:id==='domain'?24:0;
@@ -133,7 +168,17 @@ export class World{
   const cliffs=(kinds:string[])=>{for(let i=0;i<16;i++){const a=i/16*6.283+r()*.15,d=ARENA+6+r()*5;put(kinds[i%kinds.length],Math.cos(a)*d,Math.sin(a)*d,.8+r()*.5);}};
   const trees=(n:number,kinds:string[],dMin=10,s0=.8,s1=1.25)=>ring(n,dMin,ARENA*1.12,(x,z)=>{put(kinds[Math.floor(r()*kinds.length)],x,z,s0+r()*(s1-s0));col(x,z,.6);});
   const plants=(n:number,kinds:string[],s0=.7,s1=1.3)=>{let c=this.spot(r,5,ARENA);for(let k=0;k<n;k++){if(k%5===0)c=this.spot(r,5,ARENA*1.05);put(kinds[Math.floor(r()*kinds.length)],c.x+(r()-.5)*4,c.z+(r()-.5)*4,s0+r()*(s1-s0));}};
-  if(id==='camp'){
+  if(id==='camp'&&PAINTED){
+   trees(14,['p_tree'],21);trees(10,['p_pine'],24);trees(6,['p_twisted'],22);trees(3,['p_dead'],25);
+   // boulders instead of the photographed cliffs frame the camp
+   for(let i=0;i<18;i++){const a=i/18*6.283+r()*.2,d=ARENA+3+r()*5;put('p_boulder',Math.cos(a)*d,Math.sin(a)*d,.8+r()*.7,(r()-.5)*.3);}
+   ring(28,9,ARENA*1.05,(x,z)=>{const s=.5+Math.pow(r(),2)*1.6;put('p_rock',x,z,s,(r()-.5)*.3);if(s>1)col(x,z,s*.6);});
+   plants(30,['p_bush']);plants(26,['p_fern','p_plant']);plants(45,['p_flower','p_clover']);plants(12,['p_mush'],.8,1.5);plants(25,['p_pebble'],.7,1.6);
+   this.keepOut=13;plants(320,['p_grass'],.8,1.6);this.keepOut=20;
+   // a stone path from the camp to the north gate
+   for(let z=-11;z>-33;z-=1.25)put('p_path',(r()-.5)*.8+Math.sin(z*.18)*1.2,z+(r()-.5)*.3,.8+r()*.35);
+   this.camp();
+  }else if(id==='camp'){
    trees(10,['oak'],22);trees(10,['elm'],21);trees(8,['bush_tree'],20);trees(8,['fir'],24);
    ring(8,21,ARENA,(x,z)=>{put(r()<.5?'stump_a':'stump_b',x,z,.9+r()*.5);col(x,z,.45);});
    ring(6,22,ARENA,(x,z,i)=>{put(i%2?'log':'log_big',x,z,.9+r()*.3);col(x,z,1);});
@@ -196,21 +241,23 @@ export class World{
    let root:T.Group;try{root=await load(src.file);}catch{continue;}
    if(tok!==this.token)return;
    // one variant per top-level node, so a trunk and its crown stay together
-   let variants=root.userData.variants as Variant[]|undefined;
+   const vk='variants:'+kind;let variants=root.userData[vk] as Variant[]|undefined;
    if(!variants){
     root.updateMatrixWorld(true);variants=[];
-    for(const top of root.children){const parts:{geo:T.BufferGeometry;mat:T.Material}[]=[],bb=new T.Box3();
-     top.traverse(o=>{const m=o as T.Mesh;if(!m.isMesh)return;const g=m.geometry.clone().applyMatrix4(m.matrixWorld);g.computeBoundingBox();bb.union(g.boundingBox!);
+    for(const top of root.children){if(src.pick&&!src.pick.includes(top.name))continue;const parts:{geo:T.BufferGeometry;mat:T.Material}[]=[],bb=new T.Box3();
+     top.traverse(o=>{const m=o as T.Mesh;if(!m.isMesh)return;const g=floatGeometry(m.geometry.clone()).applyMatrix4(m.matrixWorld);g.computeBoundingBox();bb.union(g.boundingBox!);
       const mat=m.material as T.MeshStandardMaterial;mat.envMapIntensity=.4;
+      // the kit keeps wind masks in its vertex colours (black at the root of a blade): not paint
+      if(src.own&&mat.vertexColors){mat.vertexColors=false;mat.needsUpdate=true;}
       // leaves and grass: cut-out instead of blended transparency (no sorting, no overdraw, correct shadows)
       if(mat.transparent){mat.transparent=false;mat.alphaTest=.5;mat.depthWrite=true;mat.needsUpdate=true;}
       parts.push({geo:g,mat});});
      if(!parts.length)continue;const c=bb.getCenter(new T.Vector3());for(const p of parts){p.geo.translate(-c.x,-bb.min.y,-c.z);p.geo.computeBoundingSphere();}
      const sz=bb.getSize(new T.Vector3());variants.push({parts,size:src.by==='h'?sz.y:Math.max(sz.x,sz.z),h:sz.y});}
-    root.userData.variants=variants;
+    root.userData[vk]=variants;
    }
    if(!variants.length)continue;
-   const tint=kind.startsWith('rock')||kind.startsWith('set')||kind.includes('boulder')||kind.startsWith('cliff')?rc:tc;
+   const tint=src.own?WHITE:kind.startsWith('rock')||kind.startsWith('set')||kind.includes('boulder')||kind.startsWith('cliff')?rc:tc;
    // instances split in 40 m cells so whatever is off screen is culled
    const cells=new Map<string,{v:number;ps:typeof list}>();
    list.forEach((p,i)=>{const v=i%variants!.length,k=v+':'+Math.floor(p.x/40)+':'+Math.floor(p.z/40);if(!cells.has(k))cells.set(k,{v,ps:[]});cells.get(k)!.ps.push(p);});
@@ -268,6 +315,25 @@ export class World{
  }
  // ---------- procedural pieces ----------
  private inst(geo:T.BufferGeometry,mat:T.Material,n:number,f:(i:number,m:T.Matrix4)=>void,shadow=true){const im=new T.InstancedMesh(geo,mat,n),m=new T.Matrix4();for(let i=0;i<n;i++){f(i,m);im.setMatrixAt(i,m);}im.castShadow=shadow;im.receiveShadow=true;this.group.add(im);return im;}
+ // the painted camp ground: grass in soft patches, a trodden clearing around the fire and paths to the tents and
+ // the gates, painted once on a canvas that covers the whole ground disc (300 m, ~0.3 m a pixel)
+ private paintedTex:T.CanvasTexture|null=null;
+ private paintedGround(){
+  if(this.paintedTex)return this.paintedTex;
+  const N=1024,cv=document.createElement('canvas');cv.width=cv.height=N;const c=cv.getContext('2d')!,r=rng(77);
+  const px=(x:number)=>(x/300+.5)*N,pz=(z:number)=>(z/300+.5)*N,m=N/300;
+  const blob=(x:number,z:number,rad:number,col:string,a:number)=>{const g=c.createRadialGradient(px(x),pz(z),0,px(x),pz(z),rad*m);g.addColorStop(0,col.replace('A',String(a)));g.addColorStop(1,col.replace('A','0'));c.fillStyle=g;c.beginPath();c.arc(px(x),pz(z),rad*m,0,6.283);c.fill();};
+  c.fillStyle='#6f9a3e';c.fillRect(0,0,N,N);
+  for(let i=0;i<1100;i++){const x=(r()-.5)*300,z=(r()-.5)*300;blob(x,z,2+r()*9,r()<.5?'rgba(170,206,92,A)':'rgba(64,108,40,A)',.45+r()*.35);}
+  for(let i=0;i<260;i++){const x=(r()-.5)*300,z=(r()-.5)*300;blob(x,z,.8+r()*2.2,'rgba(196,206,108,A)',.35);}
+  const dirt='rgba(176,148,98,A)',dirt2='rgba(150,122,80,A)';
+  for(let i=0;i<70;i++){const a=r()*6.283,d=Math.sqrt(r())*13;blob(Math.cos(a)*d,Math.sin(a)*d+1,3+r()*4,r()<.6?dirt:dirt2,.55);}
+  const path=(x0:number,z0:number,x1:number,z1:number,w:number)=>{const L=Math.hypot(x1-x0,z1-z0),n=Math.ceil(L/.8);for(let k=0;k<=n;k++){const t=k/n,j=Math.sin(t*9+x1)*.8;blob(x0+(x1-x0)*t+j,z0+(z1-z0)*t,w*(.8+r()*.5),r()<.7?dirt:dirt2,.45);}};
+  path(0,-8,0,-36,1.9);path(0,8,0,36,1.6);
+  for(const s of Object.values(CAMP.shelters))path(0,0,s.x,s.z,1.5);
+  path(0,0,CAMP.pen.x,CAMP.pen.z,1.2);
+  const t=new T.CanvasTexture(cv);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;this.paintedTex=t;return t;
+ }
  private spot(r:()=>number,dMin:number,dMax:number){for(let k=0;k<20;k++){const a=r()*6.283,d=dMin+r()*(dMax-dMin),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.hypot(x-this.fire.x,z-this.fire.z)>5&&Math.hypot(x,z)>Math.max(5,this.keepOut))return{x,z};}return{x:dMax,z:0};}
  private keepOut=0;
  private crystals(r:()=>number,n:number,a:[string,string],b:[string,string],big:number,ice=false){

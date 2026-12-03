@@ -233,3 +233,22 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - **Causa achada da falha "sem causa" das criaturas compartilhadas:** o herói do teste morria entre um passo e outro (o jogo segue rodando sozinho enquanto o outro navegador trava), e o `__d3.safe()` devolvia a vida sem levantá-lo. Agora o `safe()` também o levanta (só gancho de teste).
   - **Limite:** na sala, o dono das criaturas não vê a fera dos outros.
   - **Aprovação humana:** pendente.
+- 03/12, acampamento de vitrine, etapa 1: estilo estilizado pintado, escolhido pelo usuário. Só liga com `?estilo=pintado`.
+  - **Pacote:** Stylized Nature MegaKit da Quaternius (CC0; versão grátis com 68 dos 116 modelos). 44 modelos vão num só `nature/nature-kit.glb` de 3,3 MB, montado por `scripts/asset-tools/3d-new/stylized-kit/` (texturas WebP de 1024/512 px e geometria meshopt).
+  - `world.ts`:
+    - `PAINTED`;
+    - tipos `p_*` em `SRC`, com `pick` (os modelos do kit pelo nome) e `own` (sem tingimento);
+    - variantes guardadas por tipo, porque vários tipos usam o mesmo arquivo;
+    - `GLTFLoader` com `MeshoptDecoder`;
+    - `floatGeometry()` volta a geometria comprimida para números decimais antes de mover os modelos (sem isso eles saíam em cacos);
+    - as cores por vértice do kit são máscaras de vento e ficam desligadas (a grama saía preta);
+    - chão pintado num canvas de 1024 px sobre o disco inteiro;
+    - céu e luz mais claros, névoa 0,0035.
+  - **QA técnico:** fotos do atual e do pintado, desempenho igual, regressões de equipamento e portais, build.
+  - **Próximas etapas do acampamento:**
+    1. estruturas (nave, tendas, caixas) no mesmo estilo;
+    2. relevo do chão;
+    3. layout fora do código;
+    4. luz calculada no Blender e acabamento, no notebook com RTX.
+  - **Aprovação humana:** pendente.
+

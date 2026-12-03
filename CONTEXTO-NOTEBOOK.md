@@ -1,10 +1,11 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 03/12/2026. Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 03/12/2026 (acampamento pintado, etapa 1). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
 - Arte do 3D: biomas terrestres com luz de dia natural (sem vegetação alienígena brilhante); criaturas alienígenas; equipamento sci-fi. O 2D é a referência de roupas, bestiário e personagens.
+- **Direção de arte, decidida em 03/12: estilizado pintado.** Referência: o Stylized Nature MegaKit da Quaternius (CC0), do mesmo autor dos monstros. Nada de natureza fotográfica nova.
 - 3D novo: `3d.html` + `src/three/` (main, world, creatures, pets, classes, net, outfit...). Leia `docs/3d-new/HANDOFF.md` e depois `docs/3d-new/PLAN.md`.
 - Coop: `server/relay3d.mjs` (`/coop3d`). O serviço `echoes-of-dante-rooms` no Render só atualiza com deploy manual feito pelo usuário.
 
@@ -39,12 +40,15 @@ Atualizado em 03/12/2026. Este arquivo é reescrito a cada entrega (skill `conte
 - **Limite aberto:** na sala, o jogo dono das criaturas não vê a fera dos outros jogadores.
 
 ## Próximo passo combinado: acampamento como região de vitrine
-- **O que segura o visual:**
-  - arte de cinco fontes sem uma direção única;
-  - luz simples, sem luz calculada (bake);
-  - chão plano (um disco com textura repetida, `world.ts`);
-  - cenário posicionado por números no código.
-- **Sem a RTX:** escolher a direção de arte e os modelos; relevo do chão; tirar o layout do código e passar para dados/Blender.
+- **Etapa 1, feita em 03/12** (aguarda avaliação, `3d.html?estilo=pintado`): natureza do kit, chão pintado em canvas, céu mais claro. O jogo padrão continua igual.
+  - Kit: `public/assets/3d-new/nature/nature-kit.glb` (3,3 MB).
+  - Ferramentas: `scripts/asset-tools/3d-new/stylized-kit/`.
+  - Uso no código: tipos `p_*` em `world.ts`.
+- **Decidir com o usuário:** se as árvores retorcidas vermelhas ficam e o tom do chão.
+- **Próximas etapas, sem a RTX:**
+  1. nave, tendas e caixas no mesmo estilo;
+  2. relevo do chão;
+  3. layout fora do código.
 - **No notebook (RTX 5060):**
   1. Confirmar que o Chrome do Playwright usa a NVIDIA, e não o SwiftShader.
   2. Medir o desempenho de cada região e fixar um limite para o celular.
@@ -52,12 +56,15 @@ Atualizado em 03/12/2026. Este arquivo é reescrito a cada entrega (skill `conte
 
 ## Fora do Git
 - Blender (`.local/blender`, 2,5 GB): instalar de novo no notebook.
-- Aranha (`.local/combat188/spider-runtime.*`): só entra no repositório depois que ele estiver privado. Até lá, vai pela pasta "Levar para o notebook".
+- Aranha (`.local/combat188/spider-runtime.*`): só entra no repositório depois que ele estiver privado, e fora do caminho que o build do site lê. Até lá, vai pela pasta "Levar para o notebook".
+- O pacote original do MegaKit (`.local/stylized-nature`, 118 MB) não vai para o Git. Para gerar o kit de novo, baixe a versão Standard no OpenGameArt ou no itch.io.
 - Os scripts de QA (`.local/looks/*.mjs`) estão no Git. Imagens e logs de teste, não.
 
 ## Lições de QA
 - O PC antigo não tinha GPU (SwiftShader, cerca de 1 quadro por segundo); as fotos de lá saem piores que o jogo real.
 - Testes de coop com dois navegadores: rodar o Vite com `COOP3D_STALE=60000` (dono fixo); `COOP3D_LOG=1` registra as trocas de dono.
+- Lições do kit: modelos comprimidos (meshopt) têm geometria em inteiros. Converta com `floatGeometry()` antes de aplicar matrizes. As cores por vértice do kit são máscaras de vento; desligue-as.
+- Fotos de antes e depois do acampamento: `camp-style.mjs <pasta> [base] [atual|pintado]`. Espere o aquecimento: a primeira compilação de shaders demora segundos.
 - Ganchos `window.__d3`: `safe()` cura e levanta o herói (nunca use `hurt(-N)`: empurra e atordoa); `advance`, `tp`, `spawn`, `goBiome`, `mobs`, `sharing`, `pet`, `petHurt`, `cam`.
 - Testes principais:
 
