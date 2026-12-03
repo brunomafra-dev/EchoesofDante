@@ -53,19 +53,23 @@ Atualizado em 03/12/2026 (acampamento pintado, etapa 2). Este arquivo é reescri
   1. relevo do chão e layout fora do código (sem a RTX);
   2. acabamento no notebook: vento, partículas, luz e cor, e o limite de desempenho no celular.
 - **Ainda destoa:** os humanos realistas (herói e pessoas da base). Vai precisar de uma etapa própria.
-- **No notebook (RTX 5060):**
-  1. Confirmar que o Chrome do Playwright usa a NVIDIA, e não o SwiftShader.
-  2. Medir o desempenho de cada região e fixar um limite para o celular.
-  3. Calcular a luz no Blender e fazer o acabamento visual.
+- **O que a RTX 5060 muda:** ver o jogo em movimento (vento, partículas, animação, câmera), ajustar em segundos em vez de minutos, medir o desempenho de verdade e rodar o coop sem travar. Ela não deixa a arte mais bonita sozinha e não diz como roda no celular.
+
+## Ao abrir no notebook (primeira vez)
+1. `git pull`, `npm install` e `npx playwright install chrome`.
+2. Copiar a aranha da pasta "Levar para o notebook" para `.local/combat188/`. Opcional: o jogo funciona sem ela.
+3. Subir o Vite (`npx vite --port 5211 --strictPort`) e confirmar que o Chrome do Playwright usa a NVIDIA. O renderizador WebGL deve citar NVIDIA, não SwiftShader; se não citar, tirar os argumentos `--use-angle=swiftshader` dos scripts.
+4. Abrir `3d.html?estilo=pintado` e `3d.html?acabamento=1` e medir o tempo de quadro (`__d3.perf(10)`).
+5. Continuar pelo próximo passo acima, esperando a aprovação do usuário entre as etapas.
 
 ## Fora do Git
 - Blender (`.local/blender`, 2,5 GB): instalar de novo no notebook.
-- Aranha (`.local/combat188/spider-runtime.*`): só entra no repositório depois que ele estiver privado, e fora do caminho que o build do site lê. Até lá, vai pela pasta "Levar para o notebook".
+- Aranha (`.local/combat188/spider-runtime.*`): só entra no repositório depois que ele estiver privado (em 03/12 ainda era público), e fora do caminho que o build do site lê. Até lá, vai pela pasta "Levar para o notebook".
 - O pacote original do MegaKit (`.local/stylized-nature`, 118 MB) não vai para o Git. Para gerar o kit de novo, baixe a versão Standard no OpenGameArt ou no itch.io.
 - Os scripts de QA (`.local/looks/*.mjs`) estão no Git. Imagens e logs de teste, não.
 
 ## Lições de QA
-- O PC antigo não tinha GPU (SwiftShader, cerca de 1 quadro por segundo); as fotos de lá saem piores que o jogo real.
+- O PC antigo não tem GPU (SwiftShader, cerca de 1 quadro por segundo). A imagem parada sai igual à da GPU, mas o `adapt()` baixa a resolução e as sombras quando o jogo fica lento. Para fotos fiéis, use `?acabamento` (que desliga o `adapt`) ou espere o aquecimento.
 - Testes de coop com dois navegadores: rodar o Vite com `COOP3D_STALE=60000` (dono fixo); `COOP3D_LOG=1` registra as trocas de dono.
 - Lições do kit: modelos comprimidos (meshopt) têm geometria em inteiros. Converta com `floatGeometry()` antes de aplicar matrizes. As cores por vértice do kit são máscaras de vento; desligue-as.
 - Fotos de antes e depois do acampamento: `camp-style.mjs <pasta> [base] [atual|pintado]`. Espere o aquecimento: a primeira compilação de shaders demora segundos.
