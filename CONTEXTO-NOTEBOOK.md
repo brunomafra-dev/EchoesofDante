@@ -66,11 +66,13 @@ Atualizado em 03/12/2026 (acampamento pintado, etapa 2). Este arquivo é reescri
   | `?estilo=pintado` | 11,4 ms | 54,7 | 1,08 mi | 1 |
   | `?acabamento=1` | 21,9 ms | 5,2 | 3,01 mi | 2 |
 
-- Falta: conferir no navegador do usuário (`chrome://gpu`) e instalar o Blender quando precisar.
+- Blender 4.5.15 LTS portátil em `.local/blender/blender-4.5.15-windows-x64/blender.exe` (ZIP oficial, SHA-256 conferido).
+- Extrair arquivos dentro de `.local` com o Vite ligado derruba o Vite (EBUSY no watcher): religar depois.
+- Falta: conferir no navegador do usuário (`chrome://gpu`).
 - Continuar pelo próximo passo acima, esperando a aprovação do usuário entre as etapas.
 
 ## Fora do Git
-- Blender (`.local/blender`, 2,5 GB): instalar de novo no notebook.
+- Blender (`.local/blender`): baixar o ZIP portátil oficial 4.5.15 em cada computador.
 - Aranha (`.local/combat188/spider-runtime.*`): só entra no repositório depois que ele estiver privado (em 03/12 ainda era público), e fora do caminho que o build do site lê. Até lá, vai pela pasta "Levar para o notebook".
 - O pacote original do MegaKit (`.local/stylized-nature`, 118 MB) não vai para o Git. Para gerar o kit de novo, baixe a versão Standard no OpenGameArt ou no itch.io.
 - Os scripts de QA (`.local/looks/*.mjs`) estão no Git. Imagens e logs de teste, não.
