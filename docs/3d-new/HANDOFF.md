@@ -156,6 +156,9 @@ O usuário ainda não escolheu. Pergunte qual seguir. Esta é a ordem sugerida:
   | `?biome=dunes` | começa numa região |
   | `?bestiario` | abre o bestiário isolado |
   | `?q=low` | qualidade leve |
+  | `?estilo=pintado` | acampamento no estilo pintado (o jogo padrão não muda) |
+  | `?acabamento=jogavel` / `?acabamento=1` | estilo pintado com acabamento que se ajusta à placa / modo foto |
+  | `?editor` | editor de layout do acampamento pintado; salva em `src/three/layouts/camp.json` (no site publicado, baixa o arquivo) |
 
 - **QA automatizado:**
   - Use Playwright com o Chrome em SwiftShader: `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`. **Este PC não tem GPU**, então os tempos medidos são lentos e variam muito.

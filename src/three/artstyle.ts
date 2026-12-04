@@ -5,4 +5,6 @@ const QS=new URLSearchParams(location.search);
 export const FINISH=QS.has('acabamento');
 // ?acabamento=jogavel: the same finishing look, lowered one feature at a time when frames run long.
 export const FINISH_PLAY=QS.get('acabamento')==='jogavel';
-export const PAINTED=QS.get('estilo')==='pintado'||FINISH;
+// ?editor: the layout editor of the painted camp (always painted)
+export const EDITOR=QS.has('editor');
+export const PAINTED=QS.get('estilo')==='pintado'||FINISH||EDITOR;

@@ -304,3 +304,16 @@ html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;-web
 .clsinfo .cstats{display:block;margin-top:5px;font-style:normal;font-size:11px;color:#e0b865}
 
 .ebar.pet u{background:linear-gradient(#7dff9e,#2f8a4a)}.ebar.pet b{color:#c8ffd8}.ebar.pet.low u{background:linear-gradient(#ffd27a,#b07a1a)}
+
+/* layout editor of the painted camp (3d.html?editor): only the place and the editor's panel */
+body.editing #ui,body.editing #creator,body.editing #select,body.editing #optbtn,body.editing #perf,body.editing #bagbtn,body.editing #mapbtn{display:none!important}
+#editor{position:fixed;left:12px;top:12px;z-index:50;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:rgba(18,14,10,.86);border:1px solid rgba(240,210,150,.3);border-radius:10px;padding:12px;color:#f0e2c0;font:13px/1.4 system-ui,sans-serif}
+#editor h3{margin:0 0 8px;font-size:15px;letter-spacing:.03em}
+#editor .row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+#editor button{background:#2a1f15;color:#f0d594;border:1px solid rgba(240,210,150,.35);border-radius:7px;padding:6px 9px;font:inherit;cursor:pointer}
+#editor button:hover:not(:disabled){background:#4a3520}#editor button:disabled{opacity:.35;cursor:default}
+#editor .sel{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0 2px;padding-top:8px;border-top:1px solid rgba(240,210,150,.18)}
+#editor .sel b{font-size:14px;color:#ffd27a}#editor .sel span{opacity:.75;font-size:12px}
+#editor .add{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px;padding-top:8px;border-top:1px solid rgba(240,210,150,.18)}
+#editor .add span{width:100%;opacity:.8;font-size:12px}#editor .add button{padding:5px 8px;font-size:12px}
+#editor .help{opacity:.7;font-size:11.5px;margin:10px 0 0}#editor .msg{color:#9fe0a8;margin:8px 0 0}

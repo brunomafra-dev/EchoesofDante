@@ -3,6 +3,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {Character,type Look} from './character';
 import {PAINTED} from './artstyle';
+import {LAYOUT} from './layout';
 
 // Arrival camp of the 2D game rebuilt in 3D: the expedition's landing shuttle (DANTE-01),
 // the three field shelters (Lia · Enfermaria, Ivo · Oficina, Nara · Expedições e cofre),
@@ -335,6 +336,11 @@ export const CAMP={
  // beast pen of the Domador (trade the companion here)
  pen:{x:-5.6,z:4.2},
 };
+// the painted camp takes its arrangement from layouts/camp.json (in-game editor); the default game keeps the one above
+export function applyLayout(){const L=LAYOUT;
+ Object.assign(CAMP.shuttle,L.shuttle);for(const k of ['medic','smith','expedition'] as Service[])Object.assign(CAMP.shelters[k],L.shelters[k]);
+ Object.assign(CAMP.fire,L.fire);Object.assign(CAMP.pen,L.pen);Object.assign(CAMP.decon,L.decon);CAMP.crates=L.crates;CAMP.barrels=L.barrels;CAMP.floods=L.floods;}
+if(PAINTED)applyLayout();
 // a point in a shelter's local frame, in world space
 export function shelterPoint(k:Service,lx:number,lz:number){const s=CAMP.shelters[k],c=Math.cos(s.ry),si=Math.sin(s.ry);return{x:s.x+lx*c+lz*si,z:s.z-lx*si+lz*c,ry:s.ry};}
 export function shuttlePoint(lx:number,lz:number){const s=CAMP.shuttle,c=Math.cos(s.ry),si=Math.sin(s.ry);return{x:s.x+lx*c+lz*si,z:s.z-lx*si+lz*c};}

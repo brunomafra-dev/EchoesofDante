@@ -10,6 +10,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {BIOMES,BIOME_ORDER,type BiomeId} from './biomes';
 import {ink,type SpeciesId} from './creatures';
 import {buildShuttle,buildShelter,buildProps,CAMP,shelterPoint,shuttlePoint,type Service} from './camp';
+import {LAYOUT,propCollider,type Mound} from './layout';
 
 // Regions of Dante: scanned ground and nature (Poly Haven, CC0), procedural alien flora,
 // lava, water, ice and dunes, ambient particles, plus the dark ARPG post-processing.
@@ -56,7 +57,6 @@ void main(){float r=length(vUv-.5)*2.;float w=sin(vW.x*3.+uT*1.5)*sin(vW.z*2.6-u
  float a=smoothstep(1.,.88,r)*.88;gl_FragColor=vec4(c,a);}`;
 
 type Place=Record<string,{x:number;z:number;s:number;ry:number;tilt:number}[]>;
-type Mound={x:number;z:number;rx:number;rz:number;th:number;h:number;ph:number};
 // ?estilo=pintado: the arrival camp in the stylized painted direction chosen on 03/12 (test only, the default is unchanged)
 import {PAINTED,FINISH,FINISH_PLAY} from './artstyle';
 export {PAINTED,FINISH,FINISH_PLAY};
@@ -167,7 +167,7 @@ export class World{
   this.hemi.color.set(b.hemi[0]);this.hemi.groundColor.set(b.hemi[1]);this.hemi.intensity=b.hemi[2];this.moon.color.set(b.moon[0]);this.moon.intensity=b.moon[1];
   Object.assign(this.gmat,{map:this.tex(b.ground+'_diff.jpg',true),normalMap:this.tex(b.ground+'_nor.jpg',false),roughnessMap:this.tex(b.ground+'_rough.jpg',false)});
   this.gmat.color.set(b.groundTint);this.gmat.normalScale.set(.85,.85);this.gmat.needsUpdate=true;
-  this.relief=PAINTED&&id==='camp';this.hillocks=[];this.groundMesh.geometry=this.relief?this.hillGeo():this.flatGeo;
+  this.relief=PAINTED&&id==='camp';this.hillocks=[];this.fire.set(CAMP.fire.x,0,CAMP.fire.z);if(this.relief&&this.mask)this.drawMask();this.groundMesh.geometry=this.relief?this.hillGeo():this.flatGeo;
   this.groundMesh.material=PAINTED&&id==='camp'?this.paintedGround():this.gmat;this.sky.visible=PAINTED&&id==='camp';
   if(PAINTED&&id==='camp'){
    (this.scene.background as T.Color).set('#a8d2ee');fog.color.set('#bcd9ea');fog.density=.0035;
@@ -186,12 +186,10 @@ export class World{
   const trees=(n:number,kinds:string[],dMin=10,s0=.8,s1=1.25)=>ring(n,dMin,ARENA*1.12,(x,z)=>{put(kinds[Math.floor(r()*kinds.length)],x,z,s0+r()*(s1-s0));col(x,z,.6);});
   const plants=(n:number,kinds:string[],s0=.7,s1=1.3)=>{let c=this.spot(r,5,ARENA);for(let k=0;k<n;k++){if(k%5===0)c=this.spot(r,5,ARENA*1.05);put(kinds[Math.floor(r()*kinds.length)],c.x+(r()-.5)*4,c.z+(r()-.5)*4,s0+r()*(s1-s0));}};
   if(id==='camp'&&PAINTED){
+   // the arranged part comes from the layout (layouts/camp.json, in-game editor); the rest below is scattered
+   for(const p of LAYOUT.props){(place[p.k]??=[]).push({x:p.x,z:p.z,s:p.s,ry:p.ry,tilt:p.t??0});const c=propCollider(p);if(c)col(p.x,p.z,c);}
    this.paintedMounds(place);
-   trees(14,['p_tree'],21);trees(10,['p_pine'],24);trees(6,['p_twisted'],22);trees(3,['p_dead'],25);
-   // boulders instead of the photographed cliffs frame the camp
-   for(let i=0;i<18;i++){const a=i/18*6.283+r()*.2,d=ARENA+3+r()*5;put('p_boulder',Math.cos(a)*d,Math.sin(a)*d,.8+r()*.7,(r()-.5)*.3);}
-   ring(28,9,ARENA*1.05,(x,z)=>{const s=.5+Math.pow(r(),2)*1.6;put('p_rock',x,z,s,(r()-.5)*.3);if(s>1)col(x,z,s*.6);});
-   plants(30,['p_bush']);plants(26,['p_fern','p_plant']);plants(45,['p_flower','p_clover']);plants(12,['p_mush'],.8,1.5);plants(25,['p_pebble'],.7,1.6);
+   plants(26,['p_fern','p_plant']);plants(45,['p_flower','p_clover']);plants(12,['p_mush'],.8,1.5);plants(25,['p_pebble'],.7,1.6);
    this.keepOut=13;plants(FINISH?1100:420,['p_grass'],.8,1.6);this.keepOut=20;
    // a stone path from the camp to the north gate
    for(let z=-11;z>-33;z-=1.25)put('p_path',(r()-.5)*.8+Math.sin(z*.18)*1.2,z+(r()-.5)*.3,.8+r()*.35);
@@ -352,13 +350,11 @@ export class World{
   return Math.hypot(u,v)/(1+.12*Math.sin(3*a+m.ph)+.07*Math.sin(5*a+2*m.ph));}
  private moundAt(m:Mound,x:number,z:number){const q=this.moundQ(m,x,z);if(q>=1)return 0;const t=Math.min(1,(1-q)/.45);return m.h*t*t*(3-2*t);}
  private paintedMounds(place:Place){
-  // hills inside the ring of creature nests, and ridges along the edge, clear of the camp (r<20) and of the north-south road
-  const M:Mound[]=[
-   {x:-24,z:-14,rx:7,rz:5,th:.6,h:3.2,ph:.4},{x:25,z:-12,rx:6,rz:5,th:-.4,h:2.8,ph:1.9},{x:26,z:14,rx:7,rz:4.5,th:.9,h:3,ph:3.1},
-   {x:-22,z:18,rx:6.5,rz:5,th:-.7,h:3.4,ph:4.2},{x:-14,z:-28,rx:5,rz:4,th:.3,h:2.4,ph:5.3},{x:14,z:26,rx:5.5,rz:4,th:-.2,h:2.6,ph:2.6}];
-  for(const a of [0,Math.PI,-1.05,2.0])M.push({x:Math.cos(a)*36,z:Math.sin(a)*36,rx:8,rz:3.5,th:a+Math.PI/2,h:2.6+(a>0?.5:0),ph:a*3});
-  this.hillocks=M;const r=rng(613),put=(kind:string,x:number,z:number,s:number)=>{(place[kind]??=[]).push({x,z,s,ry:r()*6.283,tilt:(r()-.5)*.12});};
-  for(const m of M){
+  // mounds and ridges: positions from the layout
+  const M=LAYOUT.mounds;this.hillocks=M;
+  M.forEach((m,mi)=>{
+   // each mound has its own seed, so its trees and stones travel with it when it is moved
+   const r=rng(613+mi*101),put=(kind:string,x:number,z:number,s:number)=>{(place[kind]??=[]).push({x,z,s,ry:r()*6.283,tilt:(r()-.5)*.12});};
    const c=Math.cos(m.th),s=Math.sin(m.th),at=(u:number,v:number)=>({x:m.x+u*c-v*s,z:m.z+u*s+v*c});
    // the mesh: rings in the mound's own frame, denser towards the edge, sunk 4 cm so the rim meets the ground cleanly
    const K=12,S=48,pos:number[]=[],idx:number[]=[];
@@ -376,7 +372,7 @@ export class World{
    const trees=m.rx/m.rz>1.8?2:1+Math.floor(r()*2);for(let i=0;i<trees;i++){const p=top(.4);put(r()<.7?'p_pine':'p_tree',p.x,p.z,.5+r()*.18);}
    {const p=top(.35);put(m.rx/m.rz>1.8?'p_boulder':'p_rock',p.x,p.z,m.rx/m.rz>1.8?.35+r()*.15:1.2+r()*.8);}
    for(let i=0;i<3;i++){const p=top(.7);put('p_bush',p.x,p.z,.8+r()*.5);}
-  }
+  });
  }
  // ground disc as rings (dense where the slope starts) so the hills can bend it
  private hillGeo(){if(this.hills)return this.hills;const radii=[0,12,24,34,38,40,41];for(let r=42;r<56;r+=1)radii.push(r);for(let r=56;r<80;r+=2)radii.push(r);for(let r=80;r<=150;r+=5)radii.push(r);
@@ -386,9 +382,11 @@ export class World{
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();g.computeBoundingSphere();
   return this.hills=g;}
  private paintedMat:T.MeshStandardMaterial|null=null;
- private paintedGround(){
-  if(this.paintedMat)return this.paintedMat;
-  const N=1024,cv=document.createElement('canvas');cv.width=cv.height=N;const c=cv.getContext('2d')!,r=rng(77);
+ private mask:T.CanvasTexture|null=null;
+ // trodden earth follows the layout: redrawn whenever the camp is rebuilt (the editor moves the fire, tents and pen)
+ private drawMask(){
+  const N=1024;if(!this.mask){const cv=document.createElement('canvas');cv.width=cv.height=N;this.mask=new T.CanvasTexture(cv);this.mask.colorSpace=T.NoColorSpace;}
+  const c=(this.mask.image as HTMLCanvasElement).getContext('2d')!,r=rng(77);
   const px=(x:number)=>(x/300+.5)*N,pz=(z:number)=>(z/300+.5)*N,m=N/300;
   const blob=(x:number,z:number,rad:number,a:number)=>{const g=c.createRadialGradient(px(x),pz(z),0,px(x),pz(z),rad*m);g.addColorStop(0,`rgba(255,255,255,${a})`);g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.beginPath();c.arc(px(x),pz(z),rad*m,0,6.283);c.fill();};
   c.fillStyle='#000';c.fillRect(0,0,N,N);
@@ -397,7 +395,11 @@ export class World{
   path(0,-6,0,-36,1.5);path(0,6,0,36,1.2);
   for(const s of Object.values(CAMP.shelters))path(CAMP.fire.x,CAMP.fire.z,s.x,s.z,1.15);
   path(CAMP.fire.x,CAMP.fire.z,CAMP.pen.x,CAMP.pen.z,1);path(CAMP.fire.x,CAMP.fire.z,CAMP.shuttle.x*.6,CAMP.shuttle.z*.6,1.3);
-  const mask=new T.CanvasTexture(cv);mask.colorSpace=T.NoColorSpace;
+  this.mask.needsUpdate=true;
+ }
+ private paintedGround(){
+  if(this.paintedMat)return this.paintedMat;
+  if(!this.mask)this.drawMask();const mask=this.mask!;
   const mat=new T.MeshStandardMaterial({color:'#ffffff',roughness:1,metalness:0});
   mat.onBeforeCompile=sh=>{
    sh.uniforms.uMask={value:mask};

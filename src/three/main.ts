@@ -3,6 +3,7 @@ import './style.css';
 import {Character,DEFAULT_LOOK,HAIR,HAIR_COLORS,BROWS,CLOTH,OUTFITS,SKINS,type Look,type Sex} from './character';
 import {CLASSES,CLASS_ORDER,WEAPON_CLASS,ELEMENTS,ELEMENT_NAMES,ELEMENT_COLORS,type ClassId,type Element} from './classes';
 import {World,ARENA,FINISH,FINISH_PLAY} from './world';
+import {EDITOR} from './artstyle';
 import {Sound,type Sfx} from './audio';
 import {VFX,type Kind} from './vfx';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -1466,7 +1467,12 @@ function frame(){
   if(quality==='low')setQuality('low');
   $('loading').remove();
   if(q.get('biome')&&BIOMES[q.get('biome') as BiomeId])goBiome(q.get('biome') as BiomeId);
-  if(FITTING){const c=q.get('provador') as ClassId;if(CLASSES[c])await change({weapon:CLASSES[c].weapon});enterFitting();}
+  if(EDITOR){
+   // layout editor of the painted camp: no hero, people or creatures, only the place and the editor's panel
+   document.body.classList.add('editing');hero.root.visible=false;for(const n of npcs)n.char.root.visible=false;npcHidden=true;
+   const {startEditor}=await import('./editor');
+   (window as unknown as {__editor:unknown}).__editor=startEditor({world,camera,canvas:cv,view:(p,t)=>{fixedCam=[p,t];},focus:(x,z)=>{pos.set(x,0,z);}});
+  }else if(FITTING){const c=q.get('provador') as ClassId;if(CLASSES[c])await change({weapon:CLASSES[c].weapon});enterFitting();}
   else if(TRIAL){const c=q.get('cls') as ClassId;if(CLASSES[c])await change({weapon:CLASSES[c].weapon});enterTrial();}
   else if(q.get('auto')){
    // tests: play the current character, or a new one made from the look in the address
