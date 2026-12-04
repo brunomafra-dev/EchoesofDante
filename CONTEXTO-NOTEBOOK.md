@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 03/12/2026 (acampamento pintado, etapa 2). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 03/12/2026 (acabamento jogável). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -47,12 +47,13 @@ Atualizado em 03/12/2026 (acampamento pintado, etapa 2). Este arquivo é reescri
   - Ferramentas: `scripts/asset-tools/3d-new/stylized-kit/`.
   - Uso no código: tipos `p_*` em `world.ts`.
 - Árvores vermelhas e tom do chão: sem objeção no playtest de 03/12 (não foram discutidos à parte).
-- **Playtest 03/12:** `?acabamento=1` ficou "impossível de jogar" no notebook. Medidas headless inconsistentes (5 a 40 fps); desligar a sombra 4K ajudou nas duas resoluções. Falta confirmar se o Chrome do usuário usa a NVIDIA.
+- **Playtest 03/12:** `?acabamento=1` ficou "impossível de jogar". Na Intel ele roda a 3,8 fps (provável causa); falta confirmar a GPU do Chrome do usuário.
+- **Acabamento jogável, feito em 03/12** (aguarda playtest): `?acabamento=jogavel` desce resolução → oclusão → sombra 2K → modo leve; com menos de 12 fps corta tudo de uma vez. A oclusão é o recurso mais caro. Gancho `__d3.finish(passo, resolução)`.
 - **Etapa 2, feita em 03/12** (aprovada pelo usuário em 03/12): nave, tendas, caixas, barris, arco e postes pintados. Painéis largos, paleta quente, luz pintada pela altura e contorno marrom (`camp.ts`, `PAINT`/`paintRamp`; `artstyle.ts`).
 - **Plano combinado:** fazer o acampamento completo, inclusive o acabamento, e só depois as outras regiões, uma a uma (arte aqui, acabamento no notebook).
 - **Próximas etapas do acampamento:**
   1. relevo do chão e layout fora do código (sem a RTX);
-  2. acabamento no notebook: vento, partículas, luz e cor, e o limite de desempenho no celular.
+  2. acabamento no notebook: vento, partículas, luz e cor, e o limite de desempenho no celular (o degrau jogável já existe).
 - **Ainda destoa:** os humanos realistas (herói e pessoas da base). Vai precisar de uma etapa própria.
 - **O que a RTX 5060 muda:** ver o jogo em movimento (vento, partículas, animação, câmera), ajustar em segundos em vez de minutos, medir o desempenho de verdade e rodar o coop sem travar. Ela não deixa a arte mais bonita sozinha e não diz como roda no celular.
 
@@ -60,13 +61,7 @@ Atualizado em 03/12/2026 (acampamento pintado, etapa 2). Este arquivo é reescri
 - Feito: `git pull`, `npm install`, `npx playwright install chrome`; aranha em `.local/combat188/`.
 - O Chrome do Playwright usa a Intel por padrão. Para usar a RTX 5060: `--use-angle=vulkan --enable-features=Vulkan --force-high-performance-gpu --ignore-gpu-blocklist` (`channel:'chrome'`).
 - Os scripts de `.local/looks` ainda pedem SwiftShader; não foram alterados.
-- Medida headless, 1920×1080, acampamento (`__d3.perf(10)`):
-
-  | Teste | render | fps | triângulos | pixel ratio |
-  |---|---|---|---|---|
-  | `?estilo=pintado` | 11,4 ms | 54,7 | 1,08 mi | 1 |
-  | `?acabamento=1` | 21,9 ms | 5,2 | 3,01 mi | 2 |
-
+- Medidas de desempenho do acampamento: diário de 03/12 no `PLAN.md`.
 - Blender 4.5.15 LTS portátil em `.local/blender/blender-4.5.15-windows-x64/blender.exe` (ZIP oficial, SHA-256 conferido).
 - Extrair arquivos dentro de `.local` com o Vite ligado derruba o Vite (EBUSY no watcher): religar depois.
 - Falta: conferir no navegador do usuário (`chrome://gpu`).

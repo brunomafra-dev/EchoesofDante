@@ -267,5 +267,11 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - **QA técnico:** fotos (o casco estourava com o brilho e foi escurecido), regressões de portais e de cliques do HUD, build.
   - **Ainda destoa:** os humanos realistas (herói e pessoas da base).
   - **Próxima etapa:** relevo do chão e layout fora do código.
+  - **Aprovação humana:** etapas 1 e 2 aprovadas em 03/12 ("gostei bastante"). O `?acabamento=1` ficou "impossível de jogar".
+- 03/12, acabamento jogável (pedido do usuário, antes do relevo): `?acabamento=jogavel`.
+  - Mesmo visual do `?acabamento=1` (que continua como modo foto, sem redução). Começa em resolução 2x e desce um recurso por vez quando o quadro passa de 1/40 s: resolução até 1x, depois sem oclusão (GTAO), depois sombra 2K, depois os degraus normais.
+  - Placa fraca demais (8 quadros seguidos abaixo de 12 fps, pelo tempo real do quadro): corta oclusão e resolução de uma vez.
+  - `world.finishStep(n)`, gancho `__d3.finish(passo, resolução)`. O jogo sem parâmetro não muda.
+  - **QA técnico (headless, 1920×1080, acampamento):** a oclusão é o recurso mais caro (2x: 47–63 fps com ela, cerca de 118 sem); sombra 4K → 2K quase não muda. RTX 5060 (Chrome em Vulkan): estabiliza em 1,5x com oclusão, 43–80 fps. Intel integrada: o modo foto roda a 3,8 fps (provável causa do playtest); o jogável chega a cerca de 53 fps em 15 s, no modo leve. Regressões de portais e de cliques do HUD, typecheck e build.
   - **Aprovação humana:** pendente.
 

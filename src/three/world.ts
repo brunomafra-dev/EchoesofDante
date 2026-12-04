@@ -57,8 +57,8 @@ void main(){float r=length(vUv-.5)*2.;float w=sin(vW.x*3.+uT*1.5)*sin(vW.z*2.6-u
 
 type Place=Record<string,{x:number;z:number;s:number;ry:number;tilt:number}[]>;
 // ?estilo=pintado: the arrival camp in the stylized painted direction chosen on 03/12 (test only, the default is unchanged)
-import {PAINTED,FINISH} from './artstyle';
-export {PAINTED,FINISH};
+import {PAINTED,FINISH,FINISH_PLAY} from './artstyle';
+export {PAINTED,FINISH,FINISH_PLAY};
 const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:string[];own?:boolean}>={
  tree_a:{file:'dead_quiver_trunk',size:5.8,by:'h'},tree_b:{file:'dead_quiver_trunk',size:4.2,by:'h'},alive_a:{file:'quiver_tree_01',size:6,by:'h'},alive_b:{file:'quiver_tree_02',size:4.2,by:'h'},
  log_big:{file:'dead_tree_trunk_02',size:4.6,by:'w',sink:.12},stump_a:{file:'tree_stump_01',size:.8,by:'h'},stump_b:{file:'tree_stump_02',size:.9,by:'h'},log:{file:'dead_tree_trunk',size:3.2,by:'w',sink:.05},
@@ -136,7 +136,7 @@ export class World{
   this.composer=new EffectComposer(renderer);
   const size=renderer.getSize(new T.Vector2());this.composer.setPixelRatio(renderer.getPixelRatio());this.composer.setSize(size.x,size.y);
   this.rp=new RenderPass(sc,camera);this.composer.addPass(this.rp);
-  if(FINISH){const ao=new GTAOPass(sc,camera,size.x,size.y);ao.blendIntensity=.9;this.composer.addPass(ao);this.moon.shadow.mapSize.set(4096,4096);
+  if(FINISH){const ao=new GTAOPass(sc,camera,size.x,size.y);ao.blendIntensity=.9;this.composer.addPass(ao);this.ao=ao;this.moon.shadow.mapSize.set(4096,4096);
    // glows, sprites and cut-out leaves are not solid: left out of the occlusion pass (they came out as dark squares)
    type Over={_renderOverride:(...a:unknown[])=>void};const base=(ao as unknown as Over)._renderOverride.bind(ao);
    (ao as unknown as Over)._renderOverride=(...a:unknown[])=>{const hid:T.Object3D[]=[];
@@ -579,6 +579,9 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
    p.needsUpdate=true;}
   this.moon.target.position.copy(focus);this.moon.position.set(focus.x-14,26,focus.z+10);
  }
+ ao:GTAOPass|null=null;
+ // finishing steps for ?acabamento=jogavel: 0 = full, 1 = no ambient occlusion, 2 = also a 2K shadow
+ finishStep(s:number){if(this.ao)this.ao.enabled=s<1;const m=s<2?4096:2048;if(this.moon.shadow.mapSize.x!==m){this.moon.shadow.mapSize.set(m,m);this.moon.shadow.map?.dispose();this.moon.shadow.map=null;}}
  resize(w:number,h:number,pr=1){this.composer.setPixelRatio(pr);this.composer.setSize(w,h);this.bloom.resolution.set(w*pr/2,h*pr/2);}
  render(camera:T.PerspectiveCamera,t:number){this.rp.camera=camera;(this.grade.uniforms.time as {value:number}).value=t%100;this.composer.render();}
  collide(p:T.Vector3,rad:number){

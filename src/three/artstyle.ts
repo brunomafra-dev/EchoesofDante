@@ -3,4 +3,6 @@
 // ?acabamento: the same camp at the finishing quality aimed for (ambient occlusion, sharp shadows, dense grass, full resolution).
 const QS=new URLSearchParams(location.search);
 export const FINISH=QS.has('acabamento');
+// ?acabamento=jogavel: the same finishing look, lowered one feature at a time when frames run long.
+export const FINISH_PLAY=QS.get('acabamento')==='jogavel';
 export const PAINTED=QS.get('estilo')==='pintado'||FINISH;
