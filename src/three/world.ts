@@ -25,15 +25,17 @@ function glowTex(inner:string,outer:string){
  g.fillStyle=r;g.fillRect(0,0,64,64);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t;
 }
 const GRADE={
- uniforms:{tDiffuse:{value:null},time:{value:0}},
+ uniforms:{tDiffuse:{value:null},time:{value:0},paint:{value:0}},
  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`uniform sampler2D tDiffuse;uniform float time;varying vec2 vUv;
+ fragmentShader:`uniform sampler2D tDiffuse;uniform float time,paint;varying vec2 vUv;
  float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
  void main(){
   vec4 c=texture2D(tDiffuse,vUv);float l=dot(c.rgb,vec3(.2126,.7152,.0722));
   vec3 g=mix(vec3(l),c.rgb,.95);
   g=mix(g*vec3(.94,.98,1.04),g*vec3(1.05,1.0,.95),smoothstep(.05,.5,l));
   g=pow(max(g,0.),vec3(1.04))*1.04;
+  // painted camp: cool shade, warm light and a firmer contrast around mid grey (this runs before the tone curve)
+  if(paint>.5){float s=smoothstep(.04,.6,l);g*=mix(vec3(.9,.96,1.1),vec3(1.05,1.,.9),s);g=.2*pow(g/.2,vec3(1.1));}
   vec2 d=vUv-.5;float v=smoothstep(.95,.3,length(d*vec2(1.,.9)));g*=mix(.72,1.,v);g=g*.97+.012;
   g+=(hash(vUv*vec2(1920.,1080.)+time)-.5)*.02;
   gl_FragColor=vec4(max(g,0.),c.a);}`,
@@ -175,9 +177,12 @@ export class World{
   this.groundMesh.material=PAINTED&&id==='camp'?this.paintedGround():this.gmat;this.sky.visible=PAINTED&&id==='camp';
   if(PAINTED&&id==='camp'){
    (this.scene.background as T.Color).set('#a8d2ee');fog.color.set('#bcd9ea');fog.density=.0035;
-   this.hemi.color.set('#e8f4ff');this.hemi.groundColor.set('#6a7a3a');this.hemi.intensity=1.55;this.moon.color.set('#fff1d2');this.moon.intensity=3.3;
-   this.makeEnv('#e8f4ff','#bcd9ea','#6a7a3a');
+   // light and colour (finishing 2): a lower, warmer sun against a weaker, bluer sky, so shade is cool and deep
+   this.hemi.color.set('#c4dcf4');this.hemi.groundColor.set('#5c6a34');this.hemi.intensity=1.05;this.moon.color.set('#ffe2b4');this.moon.intensity=3.4;
+   this.makeEnv('#c4dcf4','#bcd9ea','#5c6a34');this.scene.environmentIntensity=.4;
   }else this.makeEnv(b.hemi[0],b.bg,b.hemi[1]);
+  // only what gives off light glows there (fire, floods), not cloth in the sun
+  const pc=PAINTED&&id==='camp';this.bloom.threshold=pc?1.6:.8;this.bloom.strength=pc?.3:.34;(this.grade.uniforms.paint as {value:number}).value=pc?1:0;this.sunOff.set(pc?-17:-14,pc?20:26,pc?12:10);
   const r=rng(11+id.length*7),place:Place={};
   const put=(kind:string,x:number,z:number,s:number,tilt=0)=>{(place[kind]??=[]).push({x,z,s,ry:r()*6.283,tilt});};
   this.keepOut=id==='camp'?20:id==='domain'?24:0;
@@ -414,10 +419,10 @@ float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
- vec2 wp=vWP.xz;float big=fbm(wp*.03),mid=fbm(wp*.16+7.),fine=vn(wp*1.7),tuft=vn(wp*6.5);
- vec3 grass=mix(lin(vec3(.30,.47,.17)),lin(vec3(.45,.62,.23)),smoothstep(.32,.68,big));
- grass=mix(grass,lin(vec3(.56,.68,.27)),smoothstep(.58,.8,mid)*.55);
- grass=mix(grass,lin(vec3(.24,.40,.15)),smoothstep(.62,.85,1.-mid)*.35);
+ vec2 wp=vWP.xz;float big=fbm(wp*.05),mid=fbm(wp*.16+7.),fine=vn(wp*1.7),tuft=vn(wp*6.5);
+ vec3 grass=mix(lin(vec3(.29,.44,.19)),lin(vec3(.46,.58,.24)),smoothstep(.3,.7,big));
+ grass=mix(grass,lin(vec3(.62,.64,.31)),smoothstep(.56,.8,mid)*.6);
+ grass=mix(grass,lin(vec3(.22,.37,.18)),smoothstep(.6,.85,1.-mid)*.4);
  grass*=.9+.1*fine+.06*tuft;
  float m=texture2D(uMask,vec2(wp.x/300.+.5,.5-wp.y/300.)).r,edge=m+(fbm(wp*.7)-.5)*.32;
  float dirtA=smoothstep(.40,.47,edge),rim=smoothstep(.30,.40,edge)*(1.-dirtA);
@@ -690,9 +695,9 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
     if(p[o+1]<this.heightAt(p[o],p[o+2])+.03||Math.abs(dx)>20||Math.abs(dz)>20){p[o]=focus.x+(Math.random()-.5)*34-WIND_DIR.x*4;p[o+2]=focus.z+(Math.random()-.5)*34-WIND_DIR.z*4;p[o+1]=3.5+Math.random()*4;}
     const sp=t*(1.6+fl*2.2)+ph;e.set(sp*1.7,sp,Math.sin(sp*1.3)*1.2);q.setFromEuler(e);m4.compose(v.set(p[o],p[o+1],p[o+2]),q,one);mesh.setMatrixAt(i,m4);}
    mesh.instanceMatrix.needsUpdate=true;}
-  this.moon.target.position.copy(focus);this.moon.position.set(focus.x-14,26,focus.z+10);
+  this.moon.target.position.copy(focus);this.moon.position.set(focus.x+this.sunOff.x,this.sunOff.y,focus.z+this.sunOff.z);
  }
- ao:GTAOPass|null=null;
+ ao:GTAOPass|null=null;private sunOff=new T.Vector3(-14,26,10);
  // finishing steps for ?acabamento=jogavel: 0 = full, 1 = no ambient occlusion, 2 = also a 2K shadow
  finishStep(s:number){if(this.ao)this.ao.enabled=s<1;const m=s<2?4096:2048;if(this.moon.shadow.mapSize.x!==m){this.moon.shadow.mapSize.set(m,m);this.moon.shadow.map?.dispose();this.moon.shadow.map=null;}}
  resize(w:number,h:number,pr=1){this.composer.setPixelRatio(pr);this.composer.setSize(w,h);this.bloom.resolution.set(w*pr/2,h*pr/2);}

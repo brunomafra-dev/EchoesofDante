@@ -307,5 +307,14 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - Folhas: 46 folhas verdes, amarelas e ruivas, de 26 cm, caindo e girando perto do herói, que recomeçam do alto a favor do vento.
   - **QA técnico (Intel em Vulkan):** `camp-wind.mjs` compara duas fotos com 0,8 s de diferença no modo foto. Só grama, plantas, árvores, arbustos, pólen e folhas mudam; estruturas, pedras e chão ficam parados. Render na mesma faixa de antes (cerca de 14 ms com o ajuste automático); 8 programas de shader a mais. Sem erros de página; morros, ninhos e editor (0 falhas), portais, HUD (0 falhas) e build.
   - **Limites:** o balanço só se julga em movimento, e este PC (Intel) não mostra isso tão liso quanto a RTX. A sombra das plantas não balança. O jogo padrão não muda.
+  - **Aprovação humana:** aprovado em 04/12.
+- 04/12, acampamento de vitrine, acabamento 2: luz e cor (só no acampamento pintado).
+  - Antes: imagem clara e lavada (luz média 148–168 de 255), toldos das tendas estourados em branco puro (5,9% da tela perto da fogueira), sombras fracas e grama verde-limão uniforme.
+  - `world.ts`, `setBiome`: sol mais baixo e mais quente (`sunOff` −17, 20, 12, cerca de 42° em vez de 56°; `#ffe2b4`, 3,4) e céu mais fraco e mais azul (hemisfério `#c4dcf4`/`#5c6a34`, 1,05; reflexo do ambiente 0,4). Sombras mais longas, frias e fundas.
+  - Bloom: limiar 1,6 no acampamento pintado (0,8 no resto), para brilhar só o que emite luz (fogueira, holofotes), e não o tecido ao sol. Isso resolve o estouro da nave e das tendas vistas de cima, anotado no editor.
+  - Tratamento final (`GRADE`, `paint`): sombra puxada para o azul, luz para o quente e um pouco mais de contraste em torno do cinza médio. Antes da curva de tom.
+  - Chão: grama de oliva fresco a amarelado, com manchas de 6 m e 20 m, para não ficar um verde só.
+  - **QA técnico (Intel em Vulkan):** `camp-light.mjs` tira fotos da câmera de jogo na fogueira, nas tendas e no campo, e uma ampla, com números de brilho. Modo foto: luz média 121–135, estouro 0,1% em todas (antes até 5,9%), saturação 0,41–0,50. Modo de jogo: luz 131–146, estouro até 0,6%. Render igual (cerca de 20 ms no modo foto). Sem erros de página; vento (só a folhagem se mexe), portais e HUD (0 falhas), build. O jogo padrão e as outras regiões mantêm a luz, o bloom e o tratamento de antes.
+  - **Limites:** só o acampamento pintado tem essa luz; as outras regiões recebem a sua quando forem feitas. A área das tendas fica um pouco mais escura que o resto.
   - **Aprovação humana:** pendente.
 
