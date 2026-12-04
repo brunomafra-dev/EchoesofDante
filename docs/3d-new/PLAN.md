@@ -273,5 +273,12 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - Placa fraca demais (8 quadros seguidos abaixo de 12 fps, pelo tempo real do quadro): corta oclusão e resolução de uma vez.
   - `world.finishStep(n)`, gancho `__d3.finish(passo, resolução)`. O jogo sem parâmetro não muda.
   - **QA técnico (headless, 1920×1080, acampamento):** a oclusão é o recurso mais caro (2x: 47–63 fps com ela, cerca de 118 sem); sombra 4K → 2K quase não muda. RTX 5060 (Chrome em Vulkan): estabiliza em 1,5x com oclusão, 43–80 fps. Intel integrada: o modo foto roda a 3,8 fps (provável causa do playtest); o jogável chega a cerca de 53 fps em 15 s, no modo leve. Regressões de portais e de cliques do HUD, typecheck e build.
+  - **Aprovação humana:** aprovado em 03/12 ("ficou liso").
+- 04/12, acampamento de vitrine, relevo (moldura): escolha do usuário entre moldura e relevo jogável. Só com `?estilo=pintado`/`?acabamento`.
+  - `world.heightAt(x,z)`: 0 até ARENA+2 (o jogo assume y=0); fora disso, encosta de 12 m até 6–11 m de altura, com ondulação por ângulo e subida leve até a borda.
+  - Chão do acampamento pintado em anéis (`hillGeo`, 160 setores, denso de 42 a 56 m); as outras regiões continuam no disco plano (`flatGeo`).
+  - Modelos instanciados assentam na altura do terreno. Floresta nas encostas com semente própria (`rng(907)`): 170 árvores, 60 arbustos, 24 pedras; o layout interno não muda.
+  - **QA técnico:** fotos amplas (vale cercado de colinas com floresta) e da câmera de jogo nas bordas norte, leste e sul; sem erros de página; regressões de portais e de cliques do HUD, typecheck e build.
+  - **Limite:** a câmera de jogo mostra cerca de 12 m em volta do herói, que não passa de uns 36 m do centro. Jogando, a moldura quase não aparece; ela aparece em vistas mais abertas. O ganho na tela de jogo depende do relevo jogável.
   - **Aprovação humana:** pendente.
 

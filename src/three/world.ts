@@ -131,7 +131,7 @@ export class World{
     diffuseColor*=sampledDiffuseColor;
    #endif`);
   };
-  const ground=new T.Mesh(new T.CircleGeometry(150,64).rotateX(-Math.PI/2),this.gmat);ground.receiveShadow=true;sc.add(ground);this.groundMesh=ground;
+  const ground=new T.Mesh(new T.CircleGeometry(150,64).rotateX(-Math.PI/2),this.gmat);ground.receiveShadow=true;sc.add(ground);this.groundMesh=ground;this.flatGeo=ground.geometry;
   sc.add(this.group);
   this.composer=new EffectComposer(renderer);
   const size=renderer.getSize(new T.Vector2());this.composer.setPixelRatio(renderer.getPixelRatio());this.composer.setSize(size.x,size.y);
@@ -166,6 +166,7 @@ export class World{
   this.hemi.color.set(b.hemi[0]);this.hemi.groundColor.set(b.hemi[1]);this.hemi.intensity=b.hemi[2];this.moon.color.set(b.moon[0]);this.moon.intensity=b.moon[1];
   Object.assign(this.gmat,{map:this.tex(b.ground+'_diff.jpg',true),normalMap:this.tex(b.ground+'_nor.jpg',false),roughnessMap:this.tex(b.ground+'_rough.jpg',false)});
   this.gmat.color.set(b.groundTint);this.gmat.normalScale.set(.85,.85);this.gmat.needsUpdate=true;
+  this.relief=PAINTED&&id==='camp';this.groundMesh.geometry=this.relief?this.hillGeo():this.flatGeo;
   this.groundMesh.material=PAINTED&&id==='camp'?this.paintedGround():this.gmat;this.sky.visible=PAINTED&&id==='camp';
   if(PAINTED&&id==='camp'){
    (this.scene.background as T.Color).set('#a8d2ee');fog.color.set('#bcd9ea');fog.density=.0035;
@@ -193,6 +194,9 @@ export class World{
    // a stone path from the camp to the north gate
    for(let z=-11;z>-33;z-=1.25)put('p_path',(r()-.5)*.8+Math.sin(z*.18)*1.2,z+(r()-.5)*.3,.8+r()*.35);
    this.camp();
+   // a forest on the hills beyond the walkable ground (its own seed, so the camp layout above is unchanged)
+   const r2=rng(907),far=(n:number,kinds:string[],d0:number,d1:number,s0:number,s1:number)=>{for(let i=0;i<n;i++){const a=r2()*6.283,d=d0+r2()*(d1-d0);(place[kinds[Math.floor(r2()*kinds.length)]]??=[]).push({x:Math.cos(a)*d,z:Math.sin(a)*d,s:s0+r2()*(s1-s0),ry:r2()*6.283,tilt:(r2()-.5)*.2});}};
+   far(170,['p_pine','p_pine','p_tree'],ARENA+6,ARENA+65,.95,1.7);far(60,['p_bush'],ARENA+3,ARENA+40,.9,1.6);far(24,['p_boulder','p_rock'],ARENA+6,ARENA+50,.8,1.8);
   }else if(id==='camp'){
    trees(10,['oak'],22);trees(10,['elm'],21);trees(8,['bush_tree'],20);trees(8,['fir'],24);
    ring(8,21,ARENA,(x,z)=>{put(r()<.5?'stump_a':'stump_b',x,z,.9+r()*.5);col(x,z,.45);});
@@ -280,7 +284,7 @@ export class World{
     const va=variants[v];
     for(const part of va.parts){const im=new T.InstancedMesh(part.geo,part.mat,ps.length);im.userData.shared=true;
      ps.forEach((p,i)=>{const k=src.size/va.size*p.s;e.set(p.tilt,p.ry,p.tilt*.6);q.setFromEuler(e);
-      m4.compose(new T.Vector3(p.x,-(src.sink??0)*va.h*k,p.z),q,new T.Vector3(k,k,k));im.setMatrixAt(i,m4);im.setColorAt(i,src.own?vary.setHSL(.25+(((i*7919+Math.abs(p.x)*13)%17)/17-.5)*.06,.25,.5+(((i*104729+Math.abs(p.z)*7)%13)/13-.5)*.12).lerp(WHITE,.82):tint);});
+      m4.compose(new T.Vector3(p.x,this.heightAt(p.x,p.z)-(src.sink??0)*va.h*k,p.z),q,new T.Vector3(k,k,k));im.setMatrixAt(i,m4);im.setColorAt(i,src.own?vary.setHSL(.25+(((i*7919+Math.abs(p.x)*13)%17)/17-.5)*.06,.25,.5+(((i*104729+Math.abs(p.z)*7)%13)/13-.5)*.12).lerp(WHITE,.82):tint);});
      im.computeBoundingSphere();im.castShadow=src.size>.7;im.receiveShadow=true;this.group.add(im);}
    }
    if(kind==='elm')this.canopy(list,src.size);
@@ -333,7 +337,18 @@ export class World{
  // the painted camp ground. Colour comes from a shader: grass that shifts tone over several scales (no blots),
  // and trodden earth wherever a mask says so, with a firm, irregular edge and a darker rim, as stylized games paint
  // it. The mask (paths to the tents, the pen and the gates, the clearing round the fire) is a canvas over the disc.
- groundMesh!:T.Mesh;sky!:T.Mesh;
+ groundMesh!:T.Mesh;sky!:T.Mesh;flatGeo!:T.BufferGeometry;relief=false;private hills:T.BufferGeometry|null=null;
+ // painted camp: hills rise around the walkable ground. Inside ARENA+2 the ground stays flat, because gameplay assumes y=0.
+ heightAt(x:number,z:number){if(!this.relief)return 0;const d=Math.hypot(x,z),t=Math.min(1,(d-ARENA-2)/12);if(t<=0)return 0;
+  const a=Math.atan2(z,x),n=.55+.45*Math.sin(a*3+1.3)*Math.sin(a*5-.4)+.25*Math.sin(x*.09+z*.05)*Math.cos(z*.11-x*.04);
+  return t*t*(3-2*t)*(6+5*n)+Math.max(0,d-ARENA-14)*.12;}
+ // ground disc as rings (dense where the slope starts) so the hills can bend it
+ private hillGeo(){if(this.hills)return this.hills;const radii=[0,12,24,34,38,40,41];for(let r=42;r<56;r+=1)radii.push(r);for(let r=56;r<80;r+=2)radii.push(r);for(let r=80;r<=150;r+=5)radii.push(r);
+  const S=160,pos:number[]=[],uv:number[]=[],idx:number[]=[];
+  radii.forEach(r=>{for(let j=0;j<=S;j++){const a=j/S*6.283185,x=Math.cos(a)*r,z=Math.sin(a)*r;pos.push(x,this.heightAt(x,z),z);uv.push(x/300+.5,.5-z/300);}});
+  for(let i=0;i<radii.length-1;i++)for(let j=0;j<S;j++){const a=i*(S+1)+j,b=a+1,c=a+S+1,d=c+1;idx.push(a,b,c,b,d,c);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();g.computeBoundingSphere();
+  return this.hills=g;}
  private paintedMat:T.MeshStandardMaterial|null=null;
  private paintedGround(){
   if(this.paintedMat)return this.paintedMat;
