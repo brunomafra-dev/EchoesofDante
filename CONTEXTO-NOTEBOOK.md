@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 04/12/2026 (acabamento 3 do acampamento: celular). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 04/12/2026 (acampamento fechado; próximo: Profundezas do Guardião). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -38,24 +38,24 @@ Atualizado em 04/12/2026 (acabamento 3 do acampamento: celular). Este arquivo é
   - criaturas compartilhadas no coop.
 - **Limite aberto:** na sala, o jogo dono das criaturas não vê a fera dos outros jogadores.
 
-## Próximo passo combinado: acampamento como região de vitrine
-- **Aprovados (03–04/12):**
-  - natureza do kit e chão por shader (`?estilo=pintado`);
-  - estruturas pintadas (`camp.ts`);
-  - acabamento jogável (`?acabamento=jogavel`; `?acabamento=1` é só para foto);
-  - relevo (morros como obstáculo; o jogo continua em y=0);
-  - layout fora do código: editor em `3d.html?editor`, layout em `src/three/layouts/camp.json`. Salvar grava o arquivo pelo Vite local. Cada novo salvamento do usuário sobe num commit quando ele pedir;
-  - acabamento 1: vento na folhagem (`windMat`), pólen e folhas caindo;
-  - acabamento 2: luz e cor (sol baixo e quente, céu azul e fraco, bloom com limiar 1,6, `GRADE.paint`, grama oliva e amarelada).
-- **Acabamento 3, feito em 04/12, aguarda playtest no celular de verdade:**
-  - `mergeCamp`: estruturas paradas e contornos viram uma malha por material, em todo aparelho, sem mudar a imagem;
-  - `PHONE` (ponteiro grosso ou `?celular`): menos grama, plantas baixas sem sombra, floresta distante mais rala e contorno mais grosso.
-  - Medido com `camp-phone.mjs`: perto da fogueira, 413 chamadas de desenho em vez de 581.
-- **Depois da aprovação:** o acampamento fica fechado. O usuário pediu para seguir para o próximo ambiente (região), um por vez, com a mesma receita: natureza do kit, relevo, layout no editor, vento, luz e cor e celular.
-- **O mais pesado que sobra:** as pessoas (corpos MPFB, cerca de 145 chamadas por quadro), para a etapa dos humanos.
-- **Lição:** neste estilo, a qualidade técnica muda pouco. O salto vem da arte: estruturas, vento, relevo, luz e cor. Kit em `public/assets/3d-new/nature/nature-kit.glb`, tipos `p_*` em `world.ts`.
-- **Ferramentas externas:** avaliadas em `docs/3d-new/FERRAMENTAS-EXTERNAS.md`. O MCP for Blender (com guia de instalação seguro) fica para a etapa dos humanos.
-- **Ainda destoa:** os humanos realistas (herói e pessoas da base). Vai precisar de uma etapa própria.
+## Próximo passo combinado: Profundezas do Guardião no estilo pintado
+- **Acampamento de vitrine: fechado e aprovado em 04/12** (`?estilo=pintado`):
+  - natureza do kit, chão por shader, estruturas pintadas e relevo;
+  - editor de layout (`?editor`, `layouts/camp.json`);
+  - vento, luz e cor e celular (`PHONE`, `mergeCamp`).
+  - Histórico e números no `PLAN.md` (04/12).
+- **Agora: Profundezas do Guardião (`domain`)**, a floresta funda com a arena do Warden. Mesma receita, **uma etapa por vez, com aprovação do usuário entre elas**:
+  1. natureza do kit e chão pintado, mais a arena repintada no estilo. Sem mudar colisões, ninhos e portais;
+  2. relevo fora da arena;
+  3. layout no editor (`layouts/domain.json`);
+  4. vento, esporos e folhas;
+  5. luz e cor (floresta funda e fresca, mas de dia);
+  6. celular.
+- **Por onde começar:** o `PLAN.md` (fim, 04/12) lista os pontos do `world.ts` que hoje só valem para `camp` e precisam virar uma tabela por região: relevo, chão, céu, luzes, bloom, tratamento, sol, ar, folhas, editor e `vite.config.ts`.
+- **Cuidado:** o jogo padrão (sem parâmetro) e o acampamento pintado aprovado não podem mudar. Tire fotos de antes e depois do acampamento (`camp-light.mjs`) para provar.
+- **Lição:** neste estilo, o salto vem da arte (estruturas, vento, relevo, luz e cor), não da qualidade técnica. Kit em `public/assets/3d-new/nature/nature-kit.glb`, tipos `p_*` em `world.ts`.
+- **Ferramentas externas:** `docs/3d-new/FERRAMENTAS-EXTERNAS.md`. O MCP for Blender fica para a etapa dos humanos.
+- **Ainda destoa:** os humanos realistas (herói e pessoas da base). São também o maior custo no celular (cerca de 145 chamadas por quadro). Vai precisar de uma etapa própria.
 
 ## Notebook (preparado em 03/12)
 - Feito: `git pull`, `npm install`, `npx playwright install chrome`; aranha em `.local/combat188/`.

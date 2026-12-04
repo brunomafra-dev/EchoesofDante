@@ -325,5 +325,13 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - Testado e desfeito: limitar a duas variantes de planta por tipo quase não mudou as chamadas e aumentou os triângulos.
   - **QA técnico (Intel em Vulkan, celular simulado):** fogueira 413 chamadas com sombra e 244 sem (antes 581/340; atual 517/277); triângulos com sombra 1,06 milhão (antes 1,32 milhão); render 9,2 ms (antes 12). No PC, o modo foto caiu de cerca de 20 para 15,5 ms. Editor (0 falhas, `camp.json` restaurado), morros e colisão, portais, HUD e toque (0 falhas), build, sem erros de página.
   - **Limites:** um celular de verdade não foi medido (a GPU não se simula); o custo maior que sobra são as pessoas, para a etapa dos humanos. O jogo continua desenhando a 1× no celular e só sobe para 1,25× se estiver folgado.
-  - **Aprovação humana:** pendente.
+  - **Aprovação humana:** aprovado em 04/12. **Acampamento de vitrine fechado.**
+- 04/12, próxima região combinada: **Profundezas do Guardião** (`domain`), com a mesma receita do acampamento e aprovação a cada etapa:
+  1. natureza do kit e chão pintado: trocar carvalhos, abetos, olmos, tocos, troncos, galhos, samambaias e arbustos do Poly Haven (`setBiome`, ramo `domain`) por tipos `p_*`; floresta mais densa e fechada que a do acampamento; repintar a arena do Warden (12 pilares com runas a 22 m, círculo rúnico de 36 m, 24 pedras flutuantes em `domainArena`) no estilo, com contorno, sem mudar colisões, `keepOut` 24, ninhos (`avoid` r 25) e portais;
+  2. relevo: morros e barrancos fora da arena;
+  3. layout no editor: `layouts/domain.json`;
+  4. vento, esporos e folhas;
+  5. luz e cor: floresta funda e fresca, mas de dia;
+  6. celular.
+  - Pontos do código que hoje só valem para o acampamento e precisam virar por região: `relief`, `paintedGround`, `sky.visible` e luzes (`setBiome`, linhas ~181–190: luz, bloom, `GRADE.paint`, `sunOff`); o ramo pintado `id==='camp'&&PAINTED` (~202); `makeAir`/folhas (~690, `biome==='camp'`); o editor e o `layout.ts` (só `camp.json`; `vite.config.ts` aceita só o nome `camp`); `mergeCamp` serve de modelo para a arena.
 
