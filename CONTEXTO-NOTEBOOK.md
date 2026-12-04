@@ -40,14 +40,15 @@ Atualizado em 03/12/2026 (acampamento pintado, etapa 2). Este arquivo é reescri
 - **Limite aberto:** na sala, o jogo dono das criaturas não vê a fera dos outros jogadores.
 
 ## Próximo passo combinado: acampamento como região de vitrine
-- **Etapa 1, feita em 03/12** (aguarda avaliação): natureza do kit, céu em degradê e chão por shader (o primeiro, em canvas, parecia "respingo de tinta"). Teste em `3d.html?estilo=pintado`; o jogo padrão continua igual.
+- **Etapa 1, feita em 03/12** (aprovada pelo usuário em 03/12: "gostei bastante"): natureza do kit, céu em degradê e chão por shader (o primeiro, em canvas, parecia "respingo de tinta"). Teste em `3d.html?estilo=pintado`; o jogo padrão continua igual.
 - **Foto de acabamento:** `3d.html?acabamento=1`, com oclusão, sombra 4K e grama densa; é pesada.
 - **Lição:** neste estilo, a qualidade técnica muda pouco. O salto vem da arte (estruturas, folhagem com vento e luz, relevo, cor). A luz calculada no Blender não é prioridade.
   - Kit: `public/assets/3d-new/nature/nature-kit.glb` (3,3 MB).
   - Ferramentas: `scripts/asset-tools/3d-new/stylized-kit/`.
   - Uso no código: tipos `p_*` em `world.ts`.
-- **Decidir com o usuário:** se as árvores retorcidas vermelhas ficam e o tom do chão.
-- **Etapa 2, feita em 03/12** (aguarda avaliação): nave, tendas, caixas, barris, arco e postes pintados. Painéis largos, paleta quente, luz pintada pela altura e contorno marrom (`camp.ts`, `PAINT`/`paintRamp`; `artstyle.ts`).
+- Árvores vermelhas e tom do chão: sem objeção no playtest de 03/12 (não foram discutidos à parte).
+- **Playtest 03/12:** `?acabamento=1` ficou "impossível de jogar" no notebook. Medidas headless inconsistentes (5 a 40 fps); desligar a sombra 4K ajudou nas duas resoluções. Falta confirmar se o Chrome do usuário usa a NVIDIA.
+- **Etapa 2, feita em 03/12** (aprovada pelo usuário em 03/12): nave, tendas, caixas, barris, arco e postes pintados. Painéis largos, paleta quente, luz pintada pela altura e contorno marrom (`camp.ts`, `PAINT`/`paintRamp`; `artstyle.ts`).
 - **Plano combinado:** fazer o acampamento completo, inclusive o acabamento, e só depois as outras regiões, uma a uma (arte aqui, acabamento no notebook).
 - **Próximas etapas do acampamento:**
   1. relevo do chão e layout fora do código (sem a RTX);
