@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 04/12/2026 (acabamento 2 do acampamento: luz e cor). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 04/12/2026 (acabamento 3 do acampamento: celular). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -45,13 +45,14 @@ Atualizado em 04/12/2026 (acabamento 2 do acampamento: luz e cor). Este arquivo 
   - acabamento jogável (`?acabamento=jogavel`; `?acabamento=1` é só para foto);
   - relevo (morros como obstáculo; o jogo continua em y=0);
   - layout fora do código: editor em `3d.html?editor`, layout em `src/three/layouts/camp.json`. Salvar grava o arquivo pelo Vite local. Cada novo salvamento do usuário sobe num commit quando ele pedir;
-  - acabamento 1: vento na folhagem (`windMat`), pólen e folhas caindo.
-- **Acabamento 2, feito em 04/12, aguarda playtest: luz e cor.** Vale só para o acampamento pintado:
-  - sol mais baixo e quente, céu mais fraco e azul (`sunOff` e luzes em `setBiome`);
-  - bloom com limiar 1,6;
-  - tratamento `GRADE.paint`: sombra fria, luz quente;
-  - grama com variação oliva e amarelada.
-- **Falta no acampamento:** limite de desempenho no celular (o degrau jogável já existe). Depois disso, as outras regiões, uma a uma (arte aqui, acabamento no notebook).
+  - acabamento 1: vento na folhagem (`windMat`), pólen e folhas caindo;
+  - acabamento 2: luz e cor (sol baixo e quente, céu azul e fraco, bloom com limiar 1,6, `GRADE.paint`, grama oliva e amarelada).
+- **Acabamento 3, feito em 04/12, aguarda playtest no celular de verdade:**
+  - `mergeCamp`: estruturas paradas e contornos viram uma malha por material, em todo aparelho, sem mudar a imagem;
+  - `PHONE` (ponteiro grosso ou `?celular`): menos grama, plantas baixas sem sombra, floresta distante mais rala e contorno mais grosso.
+  - Medido com `camp-phone.mjs`: perto da fogueira, 413 chamadas de desenho em vez de 581.
+- **Depois da aprovação:** o acampamento fica fechado. O usuário pediu para seguir para o próximo ambiente (região), um por vez, com a mesma receita: natureza do kit, relevo, layout no editor, vento, luz e cor e celular.
+- **O mais pesado que sobra:** as pessoas (corpos MPFB, cerca de 145 chamadas por quadro), para a etapa dos humanos.
 - **Lição:** neste estilo, a qualidade técnica muda pouco. O salto vem da arte: estruturas, vento, relevo, luz e cor. Kit em `public/assets/3d-new/nature/nature-kit.glb`, tipos `p_*` em `world.ts`.
 - **Ferramentas externas:** avaliadas em `docs/3d-new/FERRAMENTAS-EXTERNAS.md`. O MCP for Blender (com guia de instalação seguro) fica para a etapa dos humanos.
 - **Ainda destoa:** os humanos realistas (herói e pessoas da base). Vai precisar de uma etapa própria.
@@ -70,6 +71,7 @@ Atualizado em 04/12/2026 (acabamento 2 do acampamento: luz e cor). Este arquivo 
 
 ## Lições de QA
 - Sem GPU (SwiftShader) o `adapt()` baixa resolução e sombras. Para fotos fiéis, use `?acabamento=1` (desliga o `adapt`) ou espere o aquecimento dos shaders.
+- Celular: `camp-phone.mjs <pasta> [base] [gpu] [atual|pintado]` simula um celular deitado e mede chamadas, triângulos e render com e sem sombra nos dois acampamentos. Um celular de verdade só se mede no aparelho.
 - Luz e cor: `camp-light.mjs <pasta> <rótulo> [base] [gpu] [query]` fotografa fogueira, tendas, campo e uma vista ampla, com luz média, % escuro, % estourado e saturação. Compare um rótulo de antes com um de depois.
 - Vento: `camp-wind.mjs` gera mapas do que mudou em 0,8 s (use `&acabamento=1`, senão a resolução muda entre as fotos).
 - Editor: `editor-check.mjs <pasta> [base] [gpu]` grava o `camp.json` e o restaura no fim. Gancho `window.__editor`.

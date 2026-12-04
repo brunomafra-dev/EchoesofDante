@@ -8,3 +8,5 @@ export const FINISH_PLAY=QS.get('acabamento')==='jogavel';
 // ?editor: the layout editor of the painted camp (always painted)
 export const EDITOR=QS.has('editor');
 export const PAINTED=QS.get('estilo')==='pintado'||FINISH||EDITOR;
+// phones (coarse pointer), or ?celular to see the phone version on a computer: the painted camp is lightened
+export const PHONE=QS.has('celular')||(typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches);

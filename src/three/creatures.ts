@@ -164,11 +164,11 @@ function glowMat(color:string,i=1.6){const m=new T.MeshStandardMaterial({color,e
 // ink outline (inverted hull): a dark back-face shell pushed out along the normals, about the same width on screen
 // at any distance, so every creature reads as a drawn silhouette like the 2D art
 const inkMats=new Map<string,T.MeshBasicMaterial>();
-function inkMat(color:string){let m=inkMats.get(color);if(m)return m;
+function inkMat(color:string,w=.0032){const key=color+'|'+w;let m=inkMats.get(key);if(m)return m;
  m=new T.MeshBasicMaterial({color,side:T.BackSide});
  m.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <project_vertex>',`vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
-  vec3 inkN=normalize(normalMatrix*inkNormal);mvPosition.xyz+=inkN*INK_W*max(2.,-mvPosition.z);gl_Position=projectionMatrix*mvPosition;`).replace('#include <common>','#include <common>\n#define INK_W .0032\nattribute vec3 inkNormal;');};
- m.customProgramCacheKey=()=>'ink';inkMats.set(color,m);return m;}
+  vec3 inkN=normalize(normalMatrix*inkNormal);mvPosition.xyz+=inkN*INK_W*max(2.,-mvPosition.z);gl_Position=projectionMatrix*mvPosition;`).replace('#include <common>','#include <common>\n#define INK_W '+w.toFixed(5)+'\nattribute vec3 inkNormal;');};
+ m.customProgramCacheKey=()=>'ink'+w;inkMats.set(key,m);return m;}
 // outline direction: the normal averaged over every corner sharing a position, so hard edges do not open cracks
 function inkNormals(g:T.BufferGeometry){
  if(g.attributes.inkNormal)return;const P=g.attributes.position,N=g.attributes.normal,acc=new Map<string,T.Vector3>(),keys:string[]=[];
@@ -177,10 +177,11 @@ function inkNormals(g:T.BufferGeometry){
  const out=new Float32Array(P.count*3);for(let i=0;i<P.count;i++){const a=acc.get(keys[i])!.clone().normalize();out[i*3]=a.x;out[i*3+1]=a.y;out[i*3+2]=a.z;}
  g.setAttribute('inkNormal',new T.BufferAttribute(out,3));
 }
-export function ink(root:T.Object3D,color='#0d0a0c'){
+// w: outline width per metre of distance (thicker where the picture is drawn at a low resolution, as on phones)
+export function ink(root:T.Object3D,color='#0d0a0c',w=.0032){
  const list:T.Mesh[]=[];root.traverse(o=>{const m=o as T.Mesh;if(!m.isMesh||m.userData.ink||Array.isArray(m.material))return;const mat=m.material as T.Material;
   if(mat.transparent||mat.userData.glow||!m.geometry.attributes.normal)return;list.push(m);});
- const mat=inkMat(color);
+ const mat=inkMat(color,w);
  for(const m of list){inkNormals(m.geometry);const sk=m as T.SkinnedMesh;const o=sk.isSkinnedMesh?new T.SkinnedMesh(m.geometry,mat):new T.Mesh(m.geometry,mat);if(sk.isSkinnedMesh)(o as unknown as T.SkinnedMesh).bind(sk.skeleton,sk.bindMatrix);o.userData.ink=true;o.castShadow=false;o.receiveShadow=false;o.frustumCulled=m.frustumCulled;m.add(o);}
 }
 function ball(r:number,m:T.Material,p:[number,number,number],s:[number,number,number]=[1,1,1]){const b=new T.Mesh(m.userData.chitin?lumpGeo(r,.08,2.4,r*7):new T.SphereGeometry(r,18,12),m);b.position.set(...p);b.scale.set(...s);b.castShadow=true;return b;}

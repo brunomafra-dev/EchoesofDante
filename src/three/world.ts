@@ -7,6 +7,7 @@ import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {BIOMES,BIOME_ORDER,type BiomeId} from './biomes';
 import {ink,type SpeciesId} from './creatures';
 import {buildShuttle,buildShelter,buildProps,CAMP,shelterPoint,shuttlePoint,type Service} from './camp';
@@ -60,7 +61,7 @@ void main(){float r=length(vUv-.5)*2.;float w=sin(vW.x*3.+uT*1.5)*sin(vW.z*2.6-u
 
 type Place=Record<string,{x:number;z:number;s:number;ry:number;tilt:number}[]>;
 // ?estilo=pintado: the arrival camp in the stylized painted direction chosen on 03/12 (test only, the default is unchanged)
-import {PAINTED,FINISH,FINISH_PLAY} from './artstyle';
+import {PAINTED,FINISH,FINISH_PLAY,PHONE} from './artstyle';
 export {PAINTED,FINISH,FINISH_PLAY};
 const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:string[];own?:boolean}>={
  tree_a:{file:'dead_quiver_trunk',size:5.8,by:'h'},tree_b:{file:'dead_quiver_trunk',size:4.2,by:'h'},alive_a:{file:'quiver_tree_01',size:6,by:'h'},alive_b:{file:'quiver_tree_02',size:4.2,by:'h'},
@@ -94,6 +95,8 @@ const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:s
 };
 const WHITE=new T.Color('#ffffff');
 const INK='#2b241c';   // outline of the painted camp's structures: a warm dark brown, softer than the creatures' black
+// phones draw at 1x on dense screens: a thin outline broke into dots there
+const INK_W=PHONE&&!FINISH?.005:.0032;
 // compressed models (meshopt) keep positions and normals as 16-bit integers: back to floats before moving them
 function floatGeometry(g:T.BufferGeometry){
  for(const [name,a] of Object.entries(g.attributes)){
@@ -107,6 +110,8 @@ function floatGeometry(g:T.BufferGeometry){
 const ROCKS=['rock_a','rock_b','rock_c','rock_d','set_1','set_2'];
 // painted kit kinds that sway in the wind (rocks, pebbles, mushrooms and the path stay still)
 const WIND=new Set(['p_tree','p_pine','p_twisted','p_dead','p_bush','p_grass','p_fern','p_plant','p_flower','p_clover']);
+// phones: low plants cast no shadow (the shadow pass drew every blade again for a shade hardly seen from the camera)
+const LOW=new Set(['p_grass','p_fern','p_plant']);
 // one direction for the whole camp, so grass, crowns and falling leaves agree
 const WIND_DIR=new T.Vector3(1,0,.35).normalize();
 
@@ -157,7 +162,7 @@ export class World{
   this.sky.renderOrder=-1;this.sky.frustumCulled=false;this.sky.visible=false;sc.add(this.sky);
   this.bloom=new UnrealBloomPass(new T.Vector2(size.x,size.y),.34,.5,.8);this.composer.addPass(this.bloom);
   // phones: bloom is the most expensive pass; the grade still runs
-  if(matchMedia('(pointer:coarse)').matches)this.bloom.enabled=false;
+  if(PHONE)this.bloom.enabled=false;
   this.grade=new ShaderPass(GRADE);this.composer.addPass(this.grade);this.composer.addPass(new OutputPass());
   this.setBiome('camp');
   // fetch the other regions' ground in the background so a portal never shows bare ground
@@ -199,13 +204,13 @@ export class World{
    for(const p of LAYOUT.props){(place[p.k]??=[]).push({x:p.x,z:p.z,s:p.s,ry:p.ry,tilt:p.t??0});const c=propCollider(p);if(c)col(p.x,p.z,c);}
    this.paintedMounds(place);
    plants(26,['p_fern','p_plant']);plants(45,['p_flower','p_clover']);plants(12,['p_mush'],.8,1.5);plants(25,['p_pebble'],.7,1.6);
-   this.keepOut=13;plants(FINISH?1100:420,['p_grass'],.8,1.6);this.keepOut=20;
+   this.keepOut=13;plants(FINISH?1100:PHONE?240:420,['p_grass'],.8,1.6);this.keepOut=20;
    // a stone path from the camp to the north gate
    for(let z=-11;z>-33;z-=1.25)put('p_path',(r()-.5)*.8+Math.sin(z*.18)*1.2,z+(r()-.5)*.3,.8+r()*.35);
    this.camp();
    // a forest on the hills beyond the walkable ground (its own seed, so the camp layout above is unchanged)
    const r2=rng(907),far=(n:number,kinds:string[],d0:number,d1:number,s0:number,s1:number)=>{for(let i=0;i<n;i++){const a=r2()*6.283,d=d0+r2()*(d1-d0);(place[kinds[Math.floor(r2()*kinds.length)]]??=[]).push({x:Math.cos(a)*d,z:Math.sin(a)*d,s:s0+r2()*(s1-s0),ry:r2()*6.283,tilt:(r2()-.5)*.2});}};
-   far(170,['p_pine','p_pine','p_tree'],ARENA+6,ARENA+65,.95,1.7);far(60,['p_bush'],ARENA+3,ARENA+40,.9,1.6);far(24,['p_boulder','p_rock'],ARENA+6,ARENA+50,.8,1.8);
+   const fk=PHONE&&!FINISH?.6:1;far(Math.round(170*fk),['p_pine','p_pine','p_tree'],ARENA+6,ARENA+65,.95,1.7);far(Math.round(60*fk),['p_bush'],ARENA+3,ARENA+40,.9,1.6);far(24,['p_boulder','p_rock'],ARENA+6,ARENA+50,.8,1.8);
   }else if(id==='camp'){
    trees(10,['oak'],22);trees(10,['elm'],21);trees(8,['bush_tree'],20);trees(8,['fir'],24);
    ring(8,21,ARENA,(x,z)=>{put(r()<.5?'stump_a':'stump_b',x,z,.9+r()*.5);col(x,z,.45);});
@@ -294,7 +299,7 @@ export class World{
     for(const part of va.parts){const im=new T.InstancedMesh(part.geo,part.mat,ps.length);im.userData.shared=true;
      ps.forEach((p,i)=>{const k=src.size/va.size*p.s;e.set(p.tilt,p.ry,p.tilt*.6);q.setFromEuler(e);
       m4.compose(new T.Vector3(p.x,this.heightAt(p.x,p.z)-(src.sink??0)*va.h*k,p.z),q,new T.Vector3(k,k,k));im.setMatrixAt(i,m4);im.setColorAt(i,src.own?vary.setHSL(.25+(((i*7919+Math.abs(p.x)*13)%17)/17-.5)*.06,.25,.5+(((i*104729+Math.abs(p.z)*7)%13)/13-.5)*.12).lerp(WHITE,.82):tint);});
-     im.computeBoundingSphere();im.castShadow=src.size>.7;im.receiveShadow=true;this.group.add(im);}
+     im.computeBoundingSphere();im.castShadow=src.size>.7&&!(PHONE&&!FINISH&&LOW.has(kind));im.receiveShadow=true;this.group.add(im);}
    }
    if(kind==='elm')this.canopy(list,src.size);
   }
@@ -534,28 +539,51 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
   const lp=at(-3.2,1.6);this.fakeLight(lp.x,lp.z,'#ffc080',3,.4,0);
  }
  private camp(){
-  const F=this.fire,g=this.group;
+  const F=this.fire,g=this.group,before=new Set(g.children);
   const stone=new T.MeshStandardMaterial({color:'#3b3a38',roughness:.95,flatShading:true}),wood=new T.MeshStandardMaterial({color:'#2a1c12',roughness:.9});
   for(let i=0;i<9;i++){const a=i/9*6.283,m=new T.Mesh(new T.DodecahedronGeometry(.16+.05*((i*7)%3)),stone);m.position.set(F.x+Math.cos(a)*.65,.1,F.z+Math.sin(a)*.65);m.rotation.set(a,a*2,0);m.castShadow=true;g.add(m);}
   for(let i=0;i<4;i++){const a=i/4*Math.PI+.4,m=new T.Mesh(new T.CylinderGeometry(.07,.08,.9,6),wood);m.position.set(F.x,.14,F.z);m.rotation.set(Math.PI/2.3,a,0);m.castShadow=true;g.add(m);}
   const gl=new T.Sprite(new T.SpriteMaterial({map:glowTex('rgba(255,170,80,.95)','rgba(255,110,30,.35)'),blending:T.AdditiveBlending,depthWrite:false,transparent:true}));gl.scale.set(5.5,5.5,1);gl.position.set(F.x,.9,F.z);g.add(gl);
   this.fakeLight(F.x,F.z,'#ff8a3c',7,.75,1);this.colliders.push({x:F.x,z:F.z,r:.9});this.flameSpots.push({p:new T.Vector3(F.x,.12,F.z),s:1});
   // the shuttle that brought the expedition
-  const sh=buildShuttle();sh.position.set(CAMP.shuttle.x,0,CAMP.shuttle.z);sh.rotation.y=CAMP.shuttle.ry;g.add(sh);if(PAINTED)ink(sh,INK);
+  const sh=buildShuttle();sh.position.set(CAMP.shuttle.x,0,CAMP.shuttle.z);sh.rotation.y=CAMP.shuttle.ry;g.add(sh);if(PAINTED)ink(sh,INK,INK_W);
   for(let x=-6.4;x<=6.6;x+=1.3){const p=shuttlePoint(x,0);this.colliders.push({x:p.x,z:p.z,r:1.85});}
   for(const z of[-2.55,2.55]){const p=shuttlePoint(-4.7,z);this.colliders.push({x:p.x,z:p.z,r:1.25});}
   const door=shuttlePoint(2.3,3.6);this.fakeLight(door.x,door.z,'#ffb070',3.2,.45,0);
   // shelters with their lamps
-  for(const k of ['medic','smith','expedition'] as Service[]){const s=CAMP.shelters[k],b=buildShelter(k);b.position.set(s.x,0,s.z);b.rotation.y=s.ry;g.add(b);if(PAINTED)ink(b,INK);
+  for(const k of ['medic','smith','expedition'] as Service[]){const s=CAMP.shelters[k],b=buildShelter(k);b.position.set(s.x,0,s.z);b.rotation.y=s.ry;g.add(b);if(PAINTED)ink(b,INK,INK_W);
    const m=shelterPoint(k,-1.35,0);this.colliders.push({x:m.x,z:m.z,r:1.5});const f=shelterPoint(k,1.3,-.6);this.colliders.push({x:f.x,z:f.z,r:.9});
    const lp=shelterPoint(k,1.8,.6);this.fakeLight(lp.x,lp.z,'#ffc080',2.6,.35,0);}
-  for(const [x,z,ry] of CAMP.crates){const c=buildProps('crates');c.position.set(x,0,z);c.rotation.y=ry;g.add(c);if(PAINTED)ink(c,INK);this.colliders.push({x,z,r:1.2});}
-  for(const [x,z] of CAMP.barrels){const c=buildProps('barrels');c.position.set(x,0,z);g.add(c);if(PAINTED)ink(c,INK);this.colliders.push({x:x+.15,z:z+.3,r:.8});}
-  {const d=buildProps('decon'),c=CAMP.decon;d.position.set(c.x,0,c.z);d.rotation.y=c.ry;g.add(d);if(PAINTED)ink(d,INK);for(const s of[-1,1])this.colliders.push({x:c.x+s*Math.cos(c.ry),z:c.z-s*Math.sin(c.ry),r:.35});}
+  for(const [x,z,ry] of CAMP.crates){const c=buildProps('crates');c.position.set(x,0,z);c.rotation.y=ry;g.add(c);if(PAINTED)ink(c,INK,INK_W);this.colliders.push({x,z,r:1.2});}
+  for(const [x,z] of CAMP.barrels){const c=buildProps('barrels');c.position.set(x,0,z);g.add(c);if(PAINTED)ink(c,INK,INK_W);this.colliders.push({x:x+.15,z:z+.3,r:.8});}
+  {const d=buildProps('decon'),c=CAMP.decon;d.position.set(c.x,0,c.z);d.rotation.y=c.ry;g.add(d);if(PAINTED)ink(d,INK,INK_W);for(const s of[-1,1])this.colliders.push({x:c.x+s*Math.cos(c.ry),z:c.z-s*Math.sin(c.ry),r:.35});}
   this.pen();
   const lampTex=glowTex('rgba(255,225,170,1)','rgba(255,150,60,.4)');
-  for(const [x,z] of CAMP.floods){const f=buildProps('flood');f.position.set(x,0,z);f.rotation.y=Math.atan2(-x,-z);g.add(f);if(PAINTED)ink(f,INK);this.colliders.push({x,z,r:.3});
+  for(const [x,z] of CAMP.floods){const f=buildProps('flood');f.position.set(x,0,z);f.rotation.y=Math.atan2(-x,-z);g.add(f);if(PAINTED)ink(f,INK,INK_W);this.colliders.push({x,z,r:.3});
    const sp=new T.Sprite(new T.SpriteMaterial({map:lampTex,blending:T.AdditiveBlending,depthWrite:false,transparent:true,opacity:.7}));sp.scale.set(2.2,2.2,1);sp.position.set(x,4.3,z);g.add(sp);}
+  if(PAINTED)this.mergeCamp(g.children.filter(o=>!before.has(o)));
+ }
+ // painted camp: every still, solid part of the camp (shuttle, shelters, crates, barrels, floods, pen, fire ring and
+ // their ink outlines) joined by material into one mesh each. Same picture, a fraction of the draw calls (phones).
+ // Left as they are: see-through and additive parts (glows, holographic map, labels) and mirrored parts.
+ private mergeCamp(roots:T.Object3D[]){
+  const by=new Map<string,{mat:T.Material;shadow:boolean;geos:T.BufferGeometry[]}>(),done=new Set<T.Object3D>(),nm=new T.Matrix3();
+  for(const r of roots)r.updateMatrixWorld(true);
+  for(const r of roots)r.traverse(o=>{const m=o as T.Mesh;if(!m.isMesh||(m as T.SkinnedMesh).isSkinnedMesh||(m as T.InstancedMesh).isInstancedMesh||Array.isArray(m.material))return;
+   const mat=m.material as T.Material;if(mat.transparent||mat.blending!==T.NormalBlending||m.matrixWorld.determinant()<0)return;
+   let a=o.parent,anim=false;while(a){if(a.name==='holo')anim=true;a=a.parent;}if(anim)return;
+   const ink=!!m.userData.ink,keep=ink?['position','normal','inkNormal']:['position','normal','uv'];
+   let g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();
+   for(const k of Object.keys(g.attributes))if(!keep.includes(k))g.deleteAttribute(k);
+   if(!ink&&!g.attributes.uv)g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*2),2));
+   if(ink&&!g.attributes.inkNormal)return;
+   g.applyMatrix4(m.matrixWorld);
+   if(ink){const n=g.attributes.inkNormal as T.BufferAttribute,v=new T.Vector3();nm.getNormalMatrix(m.matrixWorld);for(let i=0;i<n.count;i++){v.fromBufferAttribute(n,i).applyMatrix3(nm).normalize();n.setXYZ(i,v.x,v.y,v.z);}}
+   const key=mat.uuid+(m.castShadow?':s':'');let e=by.get(key);if(!e){e={mat,shadow:m.castShadow,geos:[]};by.set(key,e);}e.geos.push(g);done.add(m);});
+  // children that stay (glows under a merged part) keep their place in the world
+  for(const m of done)for(const c of [...m.children])if(!done.has(c))this.group.attach(c);
+  for(const m of done)m.removeFromParent();
+  for(const {mat,shadow,geos} of by.values()){const g=mergeGeometries(geos,false);if(!g)continue;const m=new T.Mesh(g,mat);m.castShadow=shadow;m.receiveShadow=!(mat as T.MeshBasicMaterial).isMeshBasicMaterial;this.group.add(m);}
  }
  // beast pen of the Domador: a ring of posts with a rope, a trough and a green lantern (where a companion is traded)
  private pen(){
