@@ -55,12 +55,19 @@ Atualizado em 03/12/2026 (acampamento pintado, etapa 2). Este arquivo é reescri
 - **Ainda destoa:** os humanos realistas (herói e pessoas da base). Vai precisar de uma etapa própria.
 - **O que a RTX 5060 muda:** ver o jogo em movimento (vento, partículas, animação, câmera), ajustar em segundos em vez de minutos, medir o desempenho de verdade e rodar o coop sem travar. Ela não deixa a arte mais bonita sozinha e não diz como roda no celular.
 
-## Ao abrir no notebook (primeira vez)
-1. `git pull`, `npm install` e `npx playwright install chrome`.
-2. Copiar a aranha da pasta "Levar para o notebook" para `.local/combat188/`. Opcional: o jogo funciona sem ela.
-3. Subir o Vite (`npx vite --port 5211 --strictPort`) e confirmar que o Chrome do Playwright usa a NVIDIA. O renderizador WebGL deve citar NVIDIA, não SwiftShader; se não citar, tirar os argumentos `--use-angle=swiftshader` dos scripts.
-4. Abrir `3d.html?estilo=pintado` e `3d.html?acabamento=1` e medir o tempo de quadro (`__d3.perf(10)`).
-5. Continuar pelo próximo passo acima, esperando a aprovação do usuário entre as etapas.
+## Notebook (preparado em 03/12)
+- Feito: `git pull`, `npm install`, `npx playwright install chrome`; aranha em `.local/combat188/`.
+- O Chrome do Playwright usa a Intel por padrão. Para usar a RTX 5060: `--use-angle=vulkan --enable-features=Vulkan --force-high-performance-gpu --ignore-gpu-blocklist` (`channel:'chrome'`).
+- Os scripts de `.local/looks` ainda pedem SwiftShader; não foram alterados.
+- Medida headless, 1920×1080, acampamento (`__d3.perf(10)`):
+
+  | Teste | render | fps | triângulos | pixel ratio |
+  |---|---|---|---|---|
+  | `?estilo=pintado` | 11,4 ms | 54,7 | 1,08 mi | 1 |
+  | `?acabamento=1` | 21,9 ms | 5,2 | 3,01 mi | 2 |
+
+- Falta: conferir no navegador do usuário (`chrome://gpu`) e instalar o Blender quando precisar.
+- Continuar pelo próximo passo acima, esperando a aprovação do usuário entre as etapas.
 
 ## Fora do Git
 - Blender (`.local/blender`, 2,5 GB): instalar de novo no notebook.
