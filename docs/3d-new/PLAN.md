@@ -298,5 +298,6 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - **QA técnico (Intel em Vulkan):** `editor-check.mjs` 13/13: abre sem herói e HUD; arrasta a fogueira com o mouse; botões e Ctrl+Z; adiciona e apaga; Salvar grava o arquivo, recarrega no layout salvo e o jogo pintado o usa (arquivo restaurado no fim). `camp-mounds.mjs`: 6 ninhos, colisões iguais, sem erros. Portais, HUD (0 falhas) e build.
   - **Mudança visível sem edição:** a grama, as flores e os enfeites em cima dos morros mudaram de lugar (outro sorteio); árvores, pedras, estruturas e morros ficaram onde estavam.
   - **Limites:** NPCs só mudam de lugar depois de salvar (a página recarrega); de cima, a nave e as tendas aparecem estouradas de brilho (o brilho pintado sobe com a altura e o bloom pega); só o acampamento tem layout.
-  - **Aprovação humana:** pendente.
+  - **Primeiro layout do usuário (04/12), salvo pelo editor:** tirou o morro a oeste da nave, pôs um morro ao sul, a oeste da Oficina e junto à estrada, e apagou uma árvore retorcida e uma rocha grande ao norte. QA: 6 ninhos, sem erros, e o herói anda pela estrada sul ao lado do morro novo sem ser barrado.
+  - **Aprovação humana:** pendente (o usuário usou o editor e salvou; aprovação explícita da etapa ainda não veio).
 
