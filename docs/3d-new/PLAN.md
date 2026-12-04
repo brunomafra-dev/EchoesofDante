@@ -280,5 +280,14 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - Modelos instanciados assentam na altura do terreno. Floresta nas encostas com semente própria (`rng(907)`): 170 árvores, 60 arbustos, 24 pedras; o layout interno não muda.
   - **QA técnico:** fotos amplas (vale cercado de colinas com floresta) e da câmera de jogo nas bordas norte, leste e sul; sem erros de página; regressões de portais e de cliques do HUD, typecheck e build.
   - **Limite:** a câmera de jogo mostra cerca de 12 m em volta do herói, que não passa de uns 36 m do centro. Jogando, a moldura quase não aparece; ela aparece em vistas mais abertas. O ganho na tela de jogo depende do relevo jogável.
+  - **Aprovação humana:** o usuário "não viu diferença alguma" (04/12) e escolheu morros como obstáculo, em vez do relevo jogável.
+- 04/12, acampamento de vitrine, relevo (morros como obstáculo). Só com `?estilo=pintado`/`?acabamento`.
+  - 6 platôs (2,4–3,4 m, elipses de 5–7 m) entre o acampamento e a borda, e 4 barrancos alongados encostados na borda (a 36 m, a leste, oeste, nordeste e sudoeste), longe da estrada norte-sul e dos portais. Contorno ondulado, topo plano e encosta íngreme.
+  - Malha própria por morro, com o material do chão pintado (a cor continua sem emenda), afundada 4 cm na borda. `heightAt` = maior valor entre `borderAt` (moldura) e os morros; os modelos assentam por ela.
+  - Colisão: círculos sobrepostos ao longo do eixo maior, a 86% da meia largura. Herói, criaturas e fera param no pé; os ninhos (`makeHabitats`) e os pontos de coleta já desviam das colisões.
+  - Em cima: 1–2 árvores pequenas (4–6 m; árvore inteira tapava a câmera), uma pedra e arbustos, com semente própria (`rng(613)`).
+  - Shader do chão pintado: inclinação pela derivada da posição. Encosta íngreme vira barranco de terra em camadas, o topo clareia e o pé escurece. O chão plano não muda.
+  - **QA técnico (Intel em Vulkan, 1280×720):** fotos da câmera de jogo ao lado de cinco morros e vista aberta; 6 ninhos gerados; o herói andando contra 4 morros e 2 barrancos para no pé, sem afundar (y=0); render cerca de 11 ms; sem erros de página; regressões de portais e de cliques do HUD (0 falhas), typecheck e build.
+  - **Limites:** projéteis e efeitos passam através dos morros (não há linha de visada); criaturas perseguindo em volta de um morro não foram testadas. Na borda leste, uma árvore antiga da faixa externa ainda tapa a câmera (já existia).
   - **Aprovação humana:** pendente.
 

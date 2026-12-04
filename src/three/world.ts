@@ -56,6 +56,7 @@ void main(){float r=length(vUv-.5)*2.;float w=sin(vW.x*3.+uT*1.5)*sin(vW.z*2.6-u
  float a=smoothstep(1.,.88,r)*.88;gl_FragColor=vec4(c,a);}`;
 
 type Place=Record<string,{x:number;z:number;s:number;ry:number;tilt:number}[]>;
+type Mound={x:number;z:number;rx:number;rz:number;th:number;h:number;ph:number};
 // ?estilo=pintado: the arrival camp in the stylized painted direction chosen on 03/12 (test only, the default is unchanged)
 import {PAINTED,FINISH,FINISH_PLAY} from './artstyle';
 export {PAINTED,FINISH,FINISH_PLAY};
@@ -166,7 +167,7 @@ export class World{
   this.hemi.color.set(b.hemi[0]);this.hemi.groundColor.set(b.hemi[1]);this.hemi.intensity=b.hemi[2];this.moon.color.set(b.moon[0]);this.moon.intensity=b.moon[1];
   Object.assign(this.gmat,{map:this.tex(b.ground+'_diff.jpg',true),normalMap:this.tex(b.ground+'_nor.jpg',false),roughnessMap:this.tex(b.ground+'_rough.jpg',false)});
   this.gmat.color.set(b.groundTint);this.gmat.normalScale.set(.85,.85);this.gmat.needsUpdate=true;
-  this.relief=PAINTED&&id==='camp';this.groundMesh.geometry=this.relief?this.hillGeo():this.flatGeo;
+  this.relief=PAINTED&&id==='camp';this.hillocks=[];this.groundMesh.geometry=this.relief?this.hillGeo():this.flatGeo;
   this.groundMesh.material=PAINTED&&id==='camp'?this.paintedGround():this.gmat;this.sky.visible=PAINTED&&id==='camp';
   if(PAINTED&&id==='camp'){
    (this.scene.background as T.Color).set('#a8d2ee');fog.color.set('#bcd9ea');fog.density=.0035;
@@ -185,6 +186,7 @@ export class World{
   const trees=(n:number,kinds:string[],dMin=10,s0=.8,s1=1.25)=>ring(n,dMin,ARENA*1.12,(x,z)=>{put(kinds[Math.floor(r()*kinds.length)],x,z,s0+r()*(s1-s0));col(x,z,.6);});
   const plants=(n:number,kinds:string[],s0=.7,s1=1.3)=>{let c=this.spot(r,5,ARENA);for(let k=0;k<n;k++){if(k%5===0)c=this.spot(r,5,ARENA*1.05);put(kinds[Math.floor(r()*kinds.length)],c.x+(r()-.5)*4,c.z+(r()-.5)*4,s0+r()*(s1-s0));}};
   if(id==='camp'&&PAINTED){
+   this.paintedMounds(place);
    trees(14,['p_tree'],21);trees(10,['p_pine'],24);trees(6,['p_twisted'],22);trees(3,['p_dead'],25);
    // boulders instead of the photographed cliffs frame the camp
    for(let i=0;i<18;i++){const a=i/18*6.283+r()*.2,d=ARENA+3+r()*5;put('p_boulder',Math.cos(a)*d,Math.sin(a)*d,.8+r()*.7,(r()-.5)*.3);}
@@ -338,14 +340,48 @@ export class World{
  // and trodden earth wherever a mask says so, with a firm, irregular edge and a darker rim, as stylized games paint
  // it. The mask (paths to the tents, the pen and the gates, the clearing round the fire) is a canvas over the disc.
  groundMesh!:T.Mesh;sky!:T.Mesh;flatGeo!:T.BufferGeometry;relief=false;private hills:T.BufferGeometry|null=null;
- // painted camp: hills rise around the walkable ground. Inside ARENA+2 the ground stays flat, because gameplay assumes y=0.
- heightAt(x:number,z:number){if(!this.relief)return 0;const d=Math.hypot(x,z),t=Math.min(1,(d-ARENA-2)/12);if(t<=0)return 0;
+ // painted camp: hills rise around the walkable ground, and mounds stand inside it as obstacles (colliders: nobody climbs
+ // them, because gameplay assumes y=0). heightAt is where props sit; the walkable ground between the mounds stays at 0.
+ heightAt(x:number,z:number){if(!this.relief)return 0;let h=this.borderAt(x,z);for(const m of this.hillocks)h=Math.max(h,this.moundAt(m,x,z));return h;}
+ private borderAt(x:number,z:number){const d=Math.hypot(x,z),t=Math.min(1,(d-ARENA-2)/12);if(t<=0)return 0;
   const a=Math.atan2(z,x),n=.55+.45*Math.sin(a*3+1.3)*Math.sin(a*5-.4)+.25*Math.sin(x*.09+z*.05)*Math.cos(z*.11-x*.04);
   return t*t*(3-2*t)*(6+5*n)+Math.max(0,d-ARENA-14)*.12;}
+ // a mound: an ellipse (rx along the angle th) with a wavy outline, a flat top and steep sides
+ private hillocks:Mound[]=[];
+ private moundQ(m:Mound,x:number,z:number){const dx=x-m.x,dz=z-m.z,c=Math.cos(m.th),s=Math.sin(m.th),u=(dx*c+dz*s)/m.rx,v=(-dx*s+dz*c)/m.rz,a=Math.atan2(v,u);
+  return Math.hypot(u,v)/(1+.12*Math.sin(3*a+m.ph)+.07*Math.sin(5*a+2*m.ph));}
+ private moundAt(m:Mound,x:number,z:number){const q=this.moundQ(m,x,z);if(q>=1)return 0;const t=Math.min(1,(1-q)/.45);return m.h*t*t*(3-2*t);}
+ private paintedMounds(place:Place){
+  // hills inside the ring of creature nests, and ridges along the edge, clear of the camp (r<20) and of the north-south road
+  const M:Mound[]=[
+   {x:-24,z:-14,rx:7,rz:5,th:.6,h:3.2,ph:.4},{x:25,z:-12,rx:6,rz:5,th:-.4,h:2.8,ph:1.9},{x:26,z:14,rx:7,rz:4.5,th:.9,h:3,ph:3.1},
+   {x:-22,z:18,rx:6.5,rz:5,th:-.7,h:3.4,ph:4.2},{x:-14,z:-28,rx:5,rz:4,th:.3,h:2.4,ph:5.3},{x:14,z:26,rx:5.5,rz:4,th:-.2,h:2.6,ph:2.6}];
+  for(const a of [0,Math.PI,-1.05,2.0])M.push({x:Math.cos(a)*36,z:Math.sin(a)*36,rx:8,rz:3.5,th:a+Math.PI/2,h:2.6+(a>0?.5:0),ph:a*3});
+  this.hillocks=M;const r=rng(613),put=(kind:string,x:number,z:number,s:number)=>{(place[kind]??=[]).push({x,z,s,ry:r()*6.283,tilt:(r()-.5)*.12});};
+  for(const m of M){
+   const c=Math.cos(m.th),s=Math.sin(m.th),at=(u:number,v:number)=>({x:m.x+u*c-v*s,z:m.z+u*s+v*c});
+   // the mesh: rings in the mound's own frame, denser towards the edge, sunk 4 cm so the rim meets the ground cleanly
+   const K=12,S=48,pos:number[]=[],idx:number[]=[];
+   for(let i=0;i<=K;i++){const f=Math.sin(i/K*Math.PI/2);for(let j=0;j<=S;j++){const t=j/S*6.283185,w=1+.12*Math.sin(3*t+m.ph)+.07*Math.sin(5*t+2*m.ph),p=at(m.rx*f*w*Math.cos(t),m.rz*f*w*Math.sin(t));pos.push(p.x,this.moundAt(m,p.x,p.z)-.04,p.z);}}
+   for(let i=0;i<K;i++)for(let j=0;j<S;j++){const a=i*(S+1)+j,b=a+1,cc=a+S+1,d=cc+1;idx.push(a,b,cc,b,d,cc);}
+   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();g.computeBoundingSphere();
+   const mesh=new T.Mesh(g,this.paintedGround());mesh.castShadow=mesh.receiveShadow=true;this.group.add(mesh);
+   // colliders along the long axis, a little inside the foot of the slope
+   // (spaced well under their radius, so no gap opens between two of them)
+   const n=Math.ceil(m.rx/m.rz*2)+1;
+   for(let i=0;i<n;i++){const u=-m.rx*.6+i*m.rx*1.2/(n-1),half=m.rz*Math.sqrt(Math.max(0,1-(u/m.rx)**2)),p=at(u,0);this.colliders.push({x:p.x,z:p.z,r:Math.max(1,half*.86)});}
+   // trees and stones on top, so the mound reads from the game camera; small trees (4-6 m), since a full one on
+   // a 3 m mound reaches the camera (10.5 m) and hides the hero
+   const top=(k:number)=>{const a=r()*6.283,d=r()*k;return at(Math.cos(a)*d*m.rx,Math.sin(a)*d*m.rz);};
+   const trees=m.rx/m.rz>1.8?2:1+Math.floor(r()*2);for(let i=0;i<trees;i++){const p=top(.4);put(r()<.7?'p_pine':'p_tree',p.x,p.z,.5+r()*.18);}
+   {const p=top(.35);put(m.rx/m.rz>1.8?'p_boulder':'p_rock',p.x,p.z,m.rx/m.rz>1.8?.35+r()*.15:1.2+r()*.8);}
+   for(let i=0;i<3;i++){const p=top(.7);put('p_bush',p.x,p.z,.8+r()*.5);}
+  }
+ }
  // ground disc as rings (dense where the slope starts) so the hills can bend it
  private hillGeo(){if(this.hills)return this.hills;const radii=[0,12,24,34,38,40,41];for(let r=42;r<56;r+=1)radii.push(r);for(let r=56;r<80;r+=2)radii.push(r);for(let r=80;r<=150;r+=5)radii.push(r);
   const S=160,pos:number[]=[],uv:number[]=[],idx:number[]=[];
-  radii.forEach(r=>{for(let j=0;j<=S;j++){const a=j/S*6.283185,x=Math.cos(a)*r,z=Math.sin(a)*r;pos.push(x,this.heightAt(x,z),z);uv.push(x/300+.5,.5-z/300);}});
+  radii.forEach(r=>{for(let j=0;j<=S;j++){const a=j/S*6.283185,x=Math.cos(a)*r,z=Math.sin(a)*r;pos.push(x,this.borderAt(x,z),z);uv.push(x/300+.5,.5-z/300);}});
   for(let i=0;i<radii.length-1;i++)for(let j=0;j<S;j++){const a=i*(S+1)+j,b=a+1,c=a+S+1,d=c+1;idx.push(a,b,c,b,d,c);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();g.computeBoundingSphere();
   return this.hills=g;}
@@ -385,6 +421,14 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
  dirt*=.92+.1*fine+.06*step(.86,grit);
  dirt=mix(dirt,grass,tufts*.85);
  vec3 col=mix(grass,dirt,dirtA);col*=1.-rim*.28;
+ // relief, painted rather than lit: a sunny grass top, a bank of layered earth where the slope is steep, a darker foot
+ vec3 nW=normalize(cross(dFdx(vWP),dFdy(vWP)));float up=abs(nW.y),hy=max(vWP.y,0.);
+ float steep=smoothstep(.82,.55,up+(fbm(wp*.8+vec2(0.,hy*2.))-.5)*.18);
+ vec3 bank=mix(lin(vec3(.62,.47,.31)),lin(vec3(.44,.33,.23)),fbm(vec2(wp.x-wp.y,hy*4.)*.9));
+ bank*=.93+.07*smoothstep(.35,.65,fract(hy*1.3+fbm(wp*.35)*1.4));
+ col=mix(col,lin(vec3(.62,.75,.30)),smoothstep(.6,2.2,hy)*(1.-steep)*.45);
+ col*=1.-.3*smoothstep(.98,.85,up)*(1.-smoothstep(0.,.9,hy));
+ col=mix(col,bank,steep*smoothstep(.05,.35,hy));
  diffuseColor.rgb*=col;`);
   };
   mat.customProgramCacheKey=()=>'painted-ground';
