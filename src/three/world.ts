@@ -103,6 +103,10 @@ function floatGeometry(g:T.BufferGeometry){
  return g;
 }
 const ROCKS=['rock_a','rock_b','rock_c','rock_d','set_1','set_2'];
+// painted kit kinds that sway in the wind (rocks, pebbles, mushrooms and the path stay still)
+const WIND=new Set(['p_tree','p_pine','p_twisted','p_dead','p_bush','p_grass','p_fern','p_plant','p_flower','p_clover']);
+// one direction for the whole camp, so grass, crowns and falling leaves agree
+const WIND_DIR=new T.Vector3(1,0,.35).normalize();
 
 export class World{
  scene=new T.Scene();colliders:Collider[]=[];moon=new T.DirectionalLight('#9bb2e6',2.3);hemi=new T.HemisphereLight('#7f93bd','#2a2a22',1.25);
@@ -162,7 +166,7 @@ export class World{
  setBiome(id:BiomeId){
   this.biome=id;const b=BIOMES[id],tok=++this.token;
   this.group.traverse(o=>{const m=o as T.Mesh;if(m.isMesh&&!(m as T.InstancedMesh).userData.shared){m.geometry?.dispose();}});
-  this.group.clear();this.colliders.length=0;this.flameSpots.length=0;this.glows=[];this.surfaces=[];this.portals=[];this.portalMats=[];this.portalLook.clear();this.air=null;this.airKind=b.ambient;
+  this.group.clear();this.colliders.length=0;this.flameSpots.length=0;this.glows=[];this.surfaces=[];this.portals=[];this.portalMats=[];this.portalLook.clear();this.air=null;this.leaves=null;this.airKind=b.ambient;
   (this.scene.background as T.Color).set(b.bg);const fog=this.scene.fog as T.FogExp2;fog.color.set(b.bg);fog.density=b.fog;
   this.hemi.color.set(b.hemi[0]);this.hemi.groundColor.set(b.hemi[1]);this.hemi.intensity=b.hemi[2];this.moon.color.set(b.moon[0]);this.moon.intensity=b.moon[1];
   Object.assign(this.gmat,{map:this.tex(b.ground+'_diff.jpg',true),normalMap:this.tex(b.ground+'_nor.jpg',false),roughnessMap:this.tex(b.ground+'_rough.jpg',false)});
@@ -270,7 +274,7 @@ export class World{
       if(src.own){if(mat.vertexColors){mat.vertexColors=false;mat.needsUpdate=true;}mat.roughness=1;mat.metalness=0;mat.envMapIntensity=.25;}
       // leaves and grass: cut-out instead of blended transparency (no sorting, no overdraw, correct shadows)
       if(mat.transparent){mat.transparent=false;mat.alphaTest=.5;mat.depthWrite=true;mat.needsUpdate=true;}
-      parts.push({geo:g,mat});});
+      parts.push({geo:g,mat:WIND.has(kind)?this.windMat(mat):mat});});
      if(!parts.length)continue;const c=bb.getCenter(new T.Vector3());for(const p of parts){p.geo.translate(-c.x,-bb.min.y,-c.z);p.geo.computeBoundingSphere();}
      const sz=bb.getSize(new T.Vector3());variants.push({parts,size:src.by==='h'?sz.y:Math.max(sz.x,sz.z),h:sz.y});}
     root.userData[vk]=variants;
@@ -617,9 +621,46 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
   const m=new T.Mesh(new T.PlaneGeometry(36,36).rotateX(-Math.PI/2),mat);m.position.y=.04;this.group.add(m);this.portalMats.push(mat);
   for(let i=0;i<24;i++){const d=new T.Mesh(new T.DodecahedronGeometry(.3+r()*.6,0),stone);const a=r()*6.28,rr=8+r()*12;d.position.set(Math.cos(a)*rr,2+r()*5,Math.sin(a)*rr);d.rotation.set(r()*3,r()*3,0);d.castShadow=true;this.group.add(d);}
  }
+ // wind on the painted foliage: a copy of the kit material whose vertices lean with the wind. The base stays planted and
+ // the lean grows with height (in metres, so grass flutters and crowns sway); each plant has its own phase, and gusts cross
+ // the field as slow waves. The shadow keeps the still pose (a few centimetres, not worth a depth material per kind).
+ private windT={value:0};private windMats=new Map<T.Material,T.Material>();
+ private windMat(m:T.Material){
+  let w=this.windMats.get(m);if(w)return w;
+  const c=m.clone(),u=this.windT,d=WIND_DIR;
+  c.onBeforeCompile=sh=>{
+   sh.uniforms.uWind=u;
+   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uWind;').replace('#include <begin_vertex>',`#include <begin_vertex>
+#ifdef USE_INSTANCING
+ {vec3 o=instanceMatrix[3].xyz;float s=length(instanceMatrix[1].xyz),h=max(position.y,0.)*s;
+  float gust=.55+.45*sin(uWind*.45-dot(o.xz,vec2(.08,.028)));
+  float sway=.75*sin(uWind*1.25+o.x*.37+o.z*.23)+.25*sin(uWind*3.1+o.x*.11-o.z*.31+position.y*s*.9);
+  float a=.1*h/(1.+.25*h)*(.35+gust*sway);
+  transformed+=transpose(mat3(instanceMatrix))*(vec3(${d.x.toFixed(4)},0.,${d.z.toFixed(4)})*a)/(s*s);}
+#endif`);};
+  c.customProgramCacheKey=()=>'painted-wind';this.windMats.set(m,c);return c;
+ }
+ // painted camp: soft round pollen in the sunlight and a few leaves falling round the hero, carried by the same wind
+ private leaves:{mesh:T.InstancedMesh;p:Float32Array}|null=null;
+ private makeLeaves(){
+  const N=46,g=new T.PlaneGeometry(.26,.16);
+  const mat=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:1,vertexColors:false});
+  const mesh=new T.InstancedMesh(g,mat,N);mesh.frustumCulled=false;mesh.castShadow=false;
+  const pal=['#7fae3a','#a7c24a','#d9a43a','#c8642e','#5f8f2e'].map(x=>new T.Color(x));
+  // per leaf: x, y, z, spin phase, fall speed, flutter
+  const p=new Float32Array(N*6);for(let i=0;i<N;i++){p[i*6]=(Math.random()-.5)*36;p[i*6+1]=Math.random()*7;p[i*6+2]=(Math.random()-.5)*36;p[i*6+3]=Math.random()*6.28;p[i*6+4]=.35+Math.random()*.4;p[i*6+5]=Math.random();mesh.setColorAt(i,pal[i%pal.length]);}
+  this.group.add(mesh);this.leaves={mesh,p};
+ }
  // drifting air: spores, glowing motes, ash, snow, blowing sand
  private makeAir(kind:string){
   if(kind==='none')return;
+  if(PAINTED&&this.biome==='camp'){
+   const N=260,pos=new Float32Array(N*3),v=new Float32Array(N);
+   for(let i=0;i<N;i++){pos[i*3]=(Math.random()-.5)*50;pos[i*3+1]=.3+Math.random()*6;pos[i*3+2]=(Math.random()-.5)*50;v[i]=Math.random();}
+   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));
+   this.air=new T.Points(geo,new T.PointsMaterial({map:glowTex('rgba(255,250,225,1)','rgba(255,236,170,.35)'),color:'#fff3cc',size:.2,transparent:true,opacity:.75,depthWrite:false,blending:T.AdditiveBlending}));
+   this.air.frustumCulled=false;this.airV=v;this.group.add(this.air);this.makeLeaves();return;
+  }
   const N=kind==='snow'?900:kind==='sand'?700:500,pos=new Float32Array(N*3),v=new Float32Array(N);
   for(let i=0;i<N;i++){pos[i*3]=(Math.random()-.5)*50;pos[i*3+1]=Math.random()*12;pos[i*3+2]=(Math.random()-.5)*50;v[i]=Math.random();}
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));
@@ -635,9 +676,20 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
   for(const p of this.portalLook.values()){if(p.shown!==p.want){p.shown=p.want>p.shown?Math.min(p.want,p.shown+dt/1.5):Math.max(p.want,p.shown-dt/.6);this.portalPose(p);}if(p.g.visible){p.shards.rotation.y+=dt*.6;p.shards.position.y=Math.sin(t*1.4)*.12;}}
   if(this.air&&this.airV){const p=this.air.geometry.attributes.position as T.BufferAttribute,a=p.array as Float32Array,k=this.airKind;
    for(let i=0;i<this.airV.length;i++){const v=this.airV[i];let x=a[i*3],y=a[i*3+1],z=a[i*3+2];
-    if(k==='snow'){y-=dt*(.8+v*.8);x+=Math.sin(t*.7+v*9)*dt*.4;}else if(k==='ash'){y-=dt*(.3+v*.4);x+=dt*.3;}else if(k==='sand'){x+=dt*(4+v*5);y+=Math.sin(t*2+v*7)*dt*.3;}else{y+=Math.sin(t*.8+v*9)*dt*.25;x+=Math.cos(t*.6+v*7)*dt*.25;}
+    if(this.leaves){y+=Math.sin(t*.8+v*9)*dt*.18;x+=(WIND_DIR.x*.35+Math.cos(t*.6+v*7)*.15)*dt;z+=(WIND_DIR.z*.35+Math.sin(t*.5+v*5)*.12)*dt;if(y>6.3)y=.3;}
+    else if(k==='snow'){y-=dt*(.8+v*.8);x+=Math.sin(t*.7+v*9)*dt*.4;}else if(k==='ash'){y-=dt*(.3+v*.4);x+=dt*.3;}else if(k==='sand'){x+=dt*(4+v*5);y+=Math.sin(t*2+v*7)*dt*.3;}else{y+=Math.sin(t*.8+v*9)*dt*.25;x+=Math.cos(t*.6+v*7)*dt*.25;}
     if(y<0)y+=12;if(y>12)y-=12;if(x-focus.x>25)x-=50;if(x-focus.x<-25)x+=50;if(z-focus.z>25)z-=50;if(z-focus.z<-25)z+=50;a[i*3]=x;a[i*3+1]=y;a[i*3+2]=z;}
    p.needsUpdate=true;}
+  this.windT.value=t;
+  if(this.leaves){const {mesh,p}=this.leaves,m4=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),v=new T.Vector3(),one=new T.Vector3(1,1,1);
+   for(let i=0;i<mesh.count;i++){const o=i*6,ph=p[o+3],fl=p[o+5];
+    p[o+1]-=dt*p[o+4]*(.8+.4*Math.sin(t*2.2+ph));
+    p[o]+=(WIND_DIR.x*.9+Math.sin(t*1.3+ph)*.55)*dt;p[o+2]+=(WIND_DIR.z*.9+Math.cos(t*1.1+ph*1.7)*.45)*dt;
+    const dx=p[o]-focus.x,dz=p[o+2]-focus.z;
+    // landed, or left the hero's surroundings: start again above, somewhere upwind
+    if(p[o+1]<this.heightAt(p[o],p[o+2])+.03||Math.abs(dx)>20||Math.abs(dz)>20){p[o]=focus.x+(Math.random()-.5)*34-WIND_DIR.x*4;p[o+2]=focus.z+(Math.random()-.5)*34-WIND_DIR.z*4;p[o+1]=3.5+Math.random()*4;}
+    const sp=t*(1.6+fl*2.2)+ph;e.set(sp*1.7,sp,Math.sin(sp*1.3)*1.2);q.setFromEuler(e);m4.compose(v.set(p[o],p[o+1],p[o+2]),q,one);mesh.setMatrixAt(i,m4);}
+   mesh.instanceMatrix.needsUpdate=true;}
   this.moon.target.position.copy(focus);this.moon.position.set(focus.x-14,26,focus.z+10);
  }
  ao:GTAOPass|null=null;

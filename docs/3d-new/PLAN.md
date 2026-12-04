@@ -299,5 +299,13 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - **Mudança visível sem edição:** a grama, as flores e os enfeites em cima dos morros mudaram de lugar (outro sorteio); árvores, pedras, estruturas e morros ficaram onde estavam.
   - **Limites:** NPCs só mudam de lugar depois de salvar (a página recarrega); de cima, a nave e as tendas aparecem estouradas de brilho (o brilho pintado sobe com a altura e o bloom pega); só o acampamento tem layout.
   - **Primeiro layout do usuário (04/12), salvo pelo editor:** tirou o morro a oeste da nave, pôs um morro ao sul, a oeste da Oficina e junto à estrada, e apagou uma árvore retorcida e uma rocha grande ao norte. QA: 6 ninhos, sem erros, e o herói anda pela estrada sul ao lado do morro novo sem ser barrado.
-  - **Aprovação humana:** pendente (o usuário usou o editor e salvou; aprovação explícita da etapa ainda não veio).
+  - **Aprovação humana:** aprovado em 04/12 (o usuário arrumou, salvou e mandou seguir para o acabamento).
+- 04/12, ferramentas externas: avaliação de uma lista de 20 repositórios em `docs/3d-new/FERRAMENTAS-EXTERNAS.md`. MCP for Blender fica para a etapa dos humanos (não instalado); ACE-Step anotado para a trilha; Three.js Game Skills usado só como referência para o vento.
+- 04/12, acampamento de vitrine, acabamento 1: vento, pólen e folhas caindo (só no estilo pintado).
+  - `world.ts`, `windMat`: cópia do material do kit com o vértice inclinado pelo vento (`onBeforeCompile`, `#ifdef USE_INSTANCING`). A base fica parada e a inclinação cresce com a altura em metros (`.1·h/(1+.25·h)`: cerca de 4 cm na grama e 25 cm na copa). Cada planta tem uma fase própria pela posição, e rajadas cruzam o campo como ondas lentas. Uma direção só (`WIND_DIR`) para plantas, pólen e folhas. Vale para árvores, pinheiros, retorcidas, secas, arbustos, grama, samambaias, plantas, flores e trevos; pedras, seixos, cogumelos e trilha ficam parados. A sombra continua parada.
+  - Pólen: 260 pontos redondos e macios de luz quente (antes eram quadradinhos), levados pelo vento.
+  - Folhas: 46 folhas verdes, amarelas e ruivas, de 26 cm, caindo e girando perto do herói, que recomeçam do alto a favor do vento.
+  - **QA técnico (Intel em Vulkan):** `camp-wind.mjs` compara duas fotos com 0,8 s de diferença no modo foto. Só grama, plantas, árvores, arbustos, pólen e folhas mudam; estruturas, pedras e chão ficam parados. Render na mesma faixa de antes (cerca de 14 ms com o ajuste automático); 8 programas de shader a mais. Sem erros de página; morros, ninhos e editor (0 falhas), portais, HUD (0 falhas) e build.
+  - **Limites:** o balanço só se julga em movimento, e este PC (Intel) não mostra isso tão liso quanto a RTX. A sombra das plantas não balança. O jogo padrão não muda.
+  - **Aprovação humana:** pendente.
 

@@ -45,8 +45,11 @@ Atualizado em 04/12/2026 (editor de layout do acampamento). Este arquivo é rees
 - **Plano combinado:** fazer o acampamento completo, inclusive o acabamento, e só depois as outras regiões, uma a uma (arte aqui, acabamento no notebook).
 - **Próximas etapas do acampamento:**
   1. relevo, **aprovado em 04/12**: morros e barrancos como obstáculo dentro da área jogável (ninguém sobe; o jogo continua em y=0). O shader do chão pinta o relevo pela inclinação. A moldura de colinas além da borda quase não aparece jogando.
-  2. layout fora do código, **feito em 04/12, aguarda playtest**: editor dentro do jogo em `3d.html?editor` (escolha do usuário). O layout fica em `src/three/layouts/camp.json` (nave, tendas, fogueira, cercado, caixas, barris, holofotes, morros, árvores, pedras e arbustos). Salvar grava o arquivo pelo Vite local; no site, baixa o arquivo. O usuário já arrumou e salvou um primeiro layout (04/12, commitado); cada novo salvamento sobe num commit quando ele pedir. Detalhes no `PLAN.md` (04/12).
-  3. acabamento no notebook: vento, partículas, luz e cor, e o limite de desempenho no celular (o degrau jogável já existe).
+  2. layout fora do código, **aprovado em 04/12**: editor dentro do jogo em `3d.html?editor` (escolha do usuário). O layout fica em `src/three/layouts/camp.json` (nave, tendas, fogueira, cercado, caixas, barris, holofotes, morros, árvores, pedras e arbustos). Salvar grava o arquivo pelo Vite local; no site, baixa o arquivo. O usuário já arrumou e salvou um primeiro layout (04/12, commitado); cada novo salvamento sobe num commit quando ele pedir. Detalhes no `PLAN.md` (04/12).
+  3. acabamento:
+     - **feito em 04/12, aguarda playtest:** vento na folhagem (`windMat`, só no estilo pintado), pólen redondo e folhas caindo. Julgar em movimento, de preferência no notebook;
+     - **falta:** luz e cor, e o limite de desempenho no celular (o degrau jogável já existe).
+- **Ferramentas externas:** avaliadas em `docs/3d-new/FERRAMENTAS-EXTERNAS.md`. O MCP for Blender (com guia de instalação seguro) fica para a etapa dos humanos.
 - **Ainda destoa:** os humanos realistas (herói e pessoas da base). Vai precisar de uma etapa própria.
 - **O que a RTX 5060 muda:** ver o jogo em movimento (vento, partículas, animação, câmera), ajustar em segundos em vez de minutos, medir o desempenho de verdade e rodar o coop sem travar. Ela não deixa a arte mais bonita sozinha e não diz como roda no celular.
 
