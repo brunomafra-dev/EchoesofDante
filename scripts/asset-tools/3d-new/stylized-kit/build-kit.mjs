@@ -14,6 +14,8 @@ const MODELS=[
  'CommonTree_1','CommonTree_2','CommonTree_3','CommonTree_4','CommonTree_5',
  'Pine_1','Pine_2','Pine_3','Pine_4','Pine_5',
  'TwistedTree_1','TwistedTree_2','TwistedTree_3','DeadTree_1','DeadTree_2',
+ // deep forest (Profundezas do Guardiao, 05/12)
+ 'TwistedTree_4','TwistedTree_5','DeadTree_3','DeadTree_4','DeadTree_5','Mushroom_Laetiporus',
  'Bush_Common','Bush_Common_Flowers','Fern_1','Plant_1','Plant_7','Plant_1_Big','Plant_7_Big','Clover_1','Clover_2',
  'Grass_Common_Short','Grass_Common_Tall','Grass_Wispy_Short','Grass_Wispy_Tall','Flower_3_Group','Flower_4_Group','Mushroom_Common',
  'Rock_Medium_1','Rock_Medium_2','Rock_Medium_3','Pebble_Round_1','Pebble_Round_2','Pebble_Round_3','Pebble_Round_4','Pebble_Round_5',

@@ -92,7 +92,13 @@ const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:s
  p_boulder:{file:'nature-kit',pick:['Rock_Medium_1','Rock_Medium_2','Rock_Medium_3'],size:7.5,by:'w',sink:.12,own:true},
  p_pebble:{file:'nature-kit',pick:['Pebble_Round_1','Pebble_Round_2','Pebble_Round_3','Pebble_Round_4','Pebble_Round_5'],size:.35,by:'w',own:true},
  p_path:{file:'nature-kit',pick:['RockPath_Round_Small_1','RockPath_Round_Small_2','RockPath_Round_Small_3','RockPath_Round_Wide'],size:1,by:'w',own:true},
+ // deep forest (Profundezas do Guardião): more twisted and dead trees, and shelf fungus
+ p_twisted2:{file:'nature-kit',pick:['TwistedTree_4','TwistedTree_5'],size:7,by:'h',own:true},
+ p_dead2:{file:'nature-kit',pick:['DeadTree_3','DeadTree_4','DeadTree_5'],size:6,by:'h',own:true},
+ p_shelf:{file:'nature-kit',pick:['Mushroom_Laetiporus'],size:.6,by:'w',own:true},
 };
+// regions already drawn in the painted style (?estilo=pintado); the others keep the earlier look
+const PAINT_IDS=new Set<BiomeId>(['camp','domain']);
 const WHITE=new T.Color('#ffffff');
 const INK='#2b241c';   // outline of the painted camp's structures: a warm dark brown, softer than the creatures' black
 // phones draw at 1x on dense screens: a thin outline broke into dots there
@@ -109,7 +115,7 @@ function floatGeometry(g:T.BufferGeometry){
 }
 const ROCKS=['rock_a','rock_b','rock_c','rock_d','set_1','set_2'];
 // painted kit kinds that sway in the wind (rocks, pebbles, mushrooms and the path stay still)
-const WIND=new Set(['p_tree','p_pine','p_twisted','p_dead','p_bush','p_grass','p_fern','p_plant','p_flower','p_clover']);
+const WIND=new Set(['p_tree','p_pine','p_twisted','p_dead','p_twisted2','p_dead2','p_bush','p_grass','p_fern','p_plant','p_flower','p_clover']);
 // phones: low plants cast no shadow (the shadow pass drew every blade again for a shade hardly seen from the camera)
 const LOW=new Set(['p_grass','p_fern','p_plant']);
 // one direction for the whole camp, so grass, crowns and falling leaves agree
@@ -178,16 +184,17 @@ export class World{
   this.hemi.color.set(b.hemi[0]);this.hemi.groundColor.set(b.hemi[1]);this.hemi.intensity=b.hemi[2];this.moon.color.set(b.moon[0]);this.moon.intensity=b.moon[1];
   Object.assign(this.gmat,{map:this.tex(b.ground+'_diff.jpg',true),normalMap:this.tex(b.ground+'_nor.jpg',false),roughnessMap:this.tex(b.ground+'_rough.jpg',false)});
   this.gmat.color.set(b.groundTint);this.gmat.normalScale.set(.85,.85);this.gmat.needsUpdate=true;
-  this.relief=PAINTED&&id==='camp';this.hillocks=[];this.fire.set(CAMP.fire.x,0,CAMP.fire.z);if(this.relief&&this.mask)this.drawMask();this.groundMesh.geometry=this.relief?this.hillGeo():this.flatGeo;
-  this.groundMesh.material=PAINTED&&id==='camp'?this.paintedGround():this.gmat;this.sky.visible=PAINTED&&id==='camp';
-  if(PAINTED&&id==='camp'){
+  const pc=PAINTED&&PAINT_IDS.has(id);
+  this.relief=pc;this.hillocks=[];this.fire.set(CAMP.fire.x,0,CAMP.fire.z);if(this.relief&&this.mask)this.drawMask();this.groundMesh.geometry=this.relief?this.hillGeo():this.flatGeo;
+  this.groundMesh.material=pc?this.paintedGround():this.gmat;this.sky.visible=pc;this.groundU.uForest.value=id==='domain'?1:0;
+  if(pc){
    (this.scene.background as T.Color).set('#a8d2ee');fog.color.set('#bcd9ea');fog.density=.0035;
    // light and colour (finishing 2): a lower, warmer sun against a weaker, bluer sky, so shade is cool and deep
    this.hemi.color.set('#c4dcf4');this.hemi.groundColor.set('#5c6a34');this.hemi.intensity=1.05;this.moon.color.set('#ffe2b4');this.moon.intensity=3.4;
    this.makeEnv('#c4dcf4','#bcd9ea','#5c6a34');this.scene.environmentIntensity=.4;
   }else this.makeEnv(b.hemi[0],b.bg,b.hemi[1]);
   // only what gives off light glows there (fire, floods), not cloth in the sun
-  const pc=PAINTED&&id==='camp';this.bloom.threshold=pc?1.6:.8;this.bloom.strength=pc?.3:.34;(this.grade.uniforms.paint as {value:number}).value=pc?1:0;this.sunOff.set(pc?-17:-14,pc?20:26,pc?12:10);
+  this.bloom.threshold=pc?1.6:.8;this.bloom.strength=pc?.3:.34;(this.grade.uniforms.paint as {value:number}).value=pc?1:0;this.sunOff.set(pc?-17:-14,pc?20:26,pc?12:10);
   const r=rng(11+id.length*7),place:Place={};
   const put=(kind:string,x:number,z:number,s:number,tilt=0)=>{(place[kind]??=[]).push({x,z,s,ry:r()*6.283,tilt});};
   this.keepOut=id==='camp'?20:id==='domain'?24:0;
@@ -211,6 +218,19 @@ export class World{
    // a forest on the hills beyond the walkable ground (its own seed, so the camp layout above is unchanged)
    const r2=rng(907),far=(n:number,kinds:string[],d0:number,d1:number,s0:number,s1:number)=>{for(let i=0;i<n;i++){const a=r2()*6.283,d=d0+r2()*(d1-d0);(place[kinds[Math.floor(r2()*kinds.length)]]??=[]).push({x:Math.cos(a)*d,z:Math.sin(a)*d,s:s0+r2()*(s1-s0),ry:r2()*6.283,tilt:(r2()-.5)*.2});}};
    const fk=PHONE&&!FINISH?.6:1;far(Math.round(170*fk),['p_pine','p_pine','p_tree'],ARENA+6,ARENA+65,.95,1.7);far(Math.round(60*fk),['p_bush'],ARENA+3,ARENA+40,.9,1.6);far(24,['p_boulder','p_rock'],ARENA+6,ARENA+50,.8,1.8);
+  }else if(id==='domain'&&PAINTED){
+   // Profundezas do Guardião, painted: a dense, tall forest closing round the guardian's stone circle. Twisted and dead
+   // trees among the broadleaves and pines, shelf fungus at their feet, ferns and mushrooms on a mossy floor.
+   const tr=(n:number,kinds:string[],s0:number,s1:number,shelf=0)=>ring(n,27,ARENA*1.12,(x,z)=>{put(kinds[Math.floor(r()*kinds.length)],x,z,s0+r()*(s1-s0),(r()-.5)*.1);col(x,z,.6);
+    if(r()<shelf){const a=r()*6.283;put('p_shelf',x+Math.cos(a)*.75,z+Math.sin(a)*.75,.9+r()*.6);}});
+   tr(32,['p_tree'],1.1,1.5,.35);tr(24,['p_pine'],1.05,1.45);tr(8,['p_twisted','p_twisted2'],.95,1.35,.4);tr(9,['p_dead','p_dead2'],.9,1.25,.6);
+   ring(16,26,ARENA,(x,z)=>{const s=1.1+r()*1.5;put('p_rock',x,z,s,(r()-.5)*.3);if(s>1.4)col(x,z,s*.6);});
+   plants(70,['p_fern','p_fern','p_plant']);plants(30,['p_mush'],.8,1.6);plants(18,['p_shelf'],.8,1.4);plants(30,['p_clover']);plants(14,['p_flower']);plants(30,['p_pebble'],.7,1.6);plants(40,['p_bush'],.9,1.4);
+   this.keepOut=19;plants(FINISH?900:PHONE?200:340,['p_grass'],.8,1.5);this.keepOut=24;
+   this.domainArena(r);
+   // the forest goes on over the hills (its own seed)
+   const r2=rng(911),far=(n:number,kinds:string[],d0:number,d1:number,s0:number,s1:number)=>{for(let i=0;i<n;i++){const a=r2()*6.283,d=d0+r2()*(d1-d0);(place[kinds[Math.floor(r2()*kinds.length)]]??=[]).push({x:Math.cos(a)*d,z:Math.sin(a)*d,s:s0+r2()*(s1-s0),ry:r2()*6.283,tilt:(r2()-.5)*.2});}};
+   const fk=PHONE&&!FINISH?.6:1;far(Math.round(240*fk),['p_pine','p_tree','p_tree','p_pine'],ARENA+5,ARENA+65,1.05,1.8);far(Math.round(70*fk),['p_bush'],ARENA+3,ARENA+40,.9,1.6);far(20,['p_boulder','p_rock'],ARENA+6,ARENA+50,.8,1.8);
   }else if(id==='camp'){
    trees(10,['oak'],22);trees(10,['elm'],21);trees(8,['bush_tree'],20);trees(8,['fir'],24);
    ring(8,21,ARENA,(x,z)=>{put(r()<.5?'stump_a':'stump_b',x,z,.9+r()*.5);col(x,z,.45);});
@@ -397,6 +417,8 @@ export class World{
   return this.hills=g;}
  private paintedMat:T.MeshStandardMaterial|null=null;
  private mask:T.CanvasTexture|null=null;
+ // per region: 1 turns the grass into a mossy forest floor with patches of fallen leaves (Profundezas)
+ private groundU={uForest:{value:0}};
  // trodden earth follows the layout: redrawn whenever the camp is rebuilt (the editor moves the fire, tents and pen)
  private drawMask(){
   const N=1024;if(!this.mask){const cv=document.createElement('canvas');cv.width=cv.height=N;this.mask=new T.CanvasTexture(cv);this.mask.colorSpace=T.NoColorSpace;}
@@ -404,8 +426,13 @@ export class World{
   const px=(x:number)=>(x/300+.5)*N,pz=(z:number)=>(z/300+.5)*N,m=N/300;
   const blob=(x:number,z:number,rad:number,a:number)=>{const g=c.createRadialGradient(px(x),pz(z),0,px(x),pz(z),rad*m);g.addColorStop(0,`rgba(255,255,255,${a})`);g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.beginPath();c.arc(px(x),pz(z),rad*m,0,6.283);c.fill();};
   c.fillStyle='#000';c.fillRect(0,0,N,N);
-  for(let i=0;i<34;i++){const a=r()*6.283,d=Math.sqrt(r())*6.5;blob(CAMP.fire.x+Math.cos(a)*d,CAMP.fire.z+Math.sin(a)*d+1,2.6+r()*2.4,.55);}
   const path=(x0:number,z0:number,x1:number,z1:number,w:number)=>{const L=Math.hypot(x1-x0,z1-z0),n=Math.ceil(L/.7);for(let k=0;k<=n;k++){const t=k/n,j=Math.sin(t*7+x1)*.9;blob(x0+(x1-x0)*t+j,z0+(z1-z0)*t,w,.55);}};
+  if(this.biome==='domain'){
+   // the guardian's circle: trodden earth inside the pillars, worn paths to the two portals
+   // a worn ring where fighters circle (under the middle rune ring) and paths to the two portals
+   for(let i=0;i<70;i++){const a=i/70*6.283,d=12.6+(r()-.5)*1.2;blob(Math.cos(a)*d,Math.sin(a)*d,1.5+r()*.9,.5);}
+   path(0,-13,0,-36,1.3);path(0,13,0,36,1.2);this.mask.needsUpdate=true;return;}
+  for(let i=0;i<34;i++){const a=r()*6.283,d=Math.sqrt(r())*6.5;blob(CAMP.fire.x+Math.cos(a)*d,CAMP.fire.z+Math.sin(a)*d+1,2.6+r()*2.4,.55);}
   path(0,-6,0,-36,1.5);path(0,6,0,36,1.2);
   for(const s of Object.values(CAMP.shelters))path(CAMP.fire.x,CAMP.fire.z,s.x,s.z,1.15);
   path(CAMP.fire.x,CAMP.fire.z,CAMP.pen.x,CAMP.pen.z,1);path(CAMP.fire.x,CAMP.fire.z,CAMP.shuttle.x*.6,CAMP.shuttle.z*.6,1.3);
@@ -416,10 +443,10 @@ export class World{
   if(!this.mask)this.drawMask();const mask=this.mask!;
   const mat=new T.MeshStandardMaterial({color:'#ffffff',roughness:1,metalness:0});
   mat.onBeforeCompile=sh=>{
-   sh.uniforms.uMask={value:mask};
+   sh.uniforms.uMask={value:mask};sh.uniforms.uForest=this.groundU.uForest;
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-varying vec3 vWP;uniform sampler2D uMask;
+varying vec3 vWP;uniform sampler2D uMask;uniform float uForest;
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}
@@ -429,6 +456,10 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
  grass=mix(grass,lin(vec3(.62,.64,.31)),smoothstep(.56,.8,mid)*.6);
  grass=mix(grass,lin(vec3(.22,.37,.18)),smoothstep(.6,.85,1.-mid)*.4);
  grass*=.9+.1*fine+.06*tuft;
+ // forest floor: deeper, cooler moss with drifts of fallen leaves
+ grass*=mix(vec3(1.),vec3(.64,.76,.66),uForest);
+ vec3 litter=mix(lin(vec3(.52,.38,.2)),lin(vec3(.4,.27,.15)),fine)*(.9+.1*tuft);
+ grass=mix(grass,litter,smoothstep(.5,.7,fbm(wp*.3+3.))*.7*uForest);
  float m=texture2D(uMask,vec2(wp.x/300.+.5,.5-wp.y/300.)).r,edge=m+(fbm(wp*.7)-.5)*.32;
  float dirtA=smoothstep(.40,.47,edge),rim=smoothstep(.30,.40,edge)*(1.-dirtA);
  float worn=fbm(wp*.45),grit=vn(wp*9.),tufts=smoothstep(.72,.8,fbm(wp*1.3+3.))*smoothstep(.75,.55,edge);
@@ -561,12 +592,12 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
   const lampTex=glowTex('rgba(255,225,170,1)','rgba(255,150,60,.4)');
   for(const [x,z] of CAMP.floods){const f=buildProps('flood');f.position.set(x,0,z);f.rotation.y=Math.atan2(-x,-z);g.add(f);if(PAINTED)ink(f,INK,INK_W);this.colliders.push({x,z,r:.3});
    const sp=new T.Sprite(new T.SpriteMaterial({map:lampTex,blending:T.AdditiveBlending,depthWrite:false,transparent:true,opacity:.7}));sp.scale.set(2.2,2.2,1);sp.position.set(x,4.3,z);g.add(sp);}
-  if(PAINTED)this.mergeCamp(g.children.filter(o=>!before.has(o)));
+  if(PAINTED)this.mergeStatic(g.children.filter(o=>!before.has(o)));
  }
  // painted camp: every still, solid part of the camp (shuttle, shelters, crates, barrels, floods, pen, fire ring and
  // their ink outlines) joined by material into one mesh each. Same picture, a fraction of the draw calls (phones).
  // Left as they are: see-through and additive parts (glows, holographic map, labels) and mirrored parts.
- private mergeCamp(roots:T.Object3D[]){
+ private mergeStatic(roots:T.Object3D[]){
   const by=new Map<string,{mat:T.Material;shadow:boolean;geos:T.BufferGeometry[]}>(),done=new Set<T.Object3D>(),nm=new T.Matrix3();
   for(const r of roots)r.updateMatrixWorld(true);
   for(const r of roots)r.traverse(o=>{const m=o as T.Mesh;if(!m.isMesh||(m as T.SkinnedMesh).isSkinnedMesh||(m as T.InstancedMesh).isInstancedMesh||Array.isArray(m.material))return;
@@ -642,17 +673,44 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
   p.shards.scale.setScalar(Math.max(.001,Math.min(1,s*2-.8)));(p.glow.material as T.SpriteMaterial).opacity=s;}
  // the guardian's arena: a rune circle surrounded by tall obelisks
  private domainArena(r:()=>number){
+  const g=this.group,before=new Set(g.children);
+  if(PAINTED)return this.paintedArena(r,before);
   const stone=new T.MeshStandardMaterial({color:'#2a3238',roughness:.85,flatShading:true}),rune=new T.MeshStandardMaterial({color:'#4ff0ff',emissive:'#4ff0ff',emissiveIntensity:1.8});
   for(let i=0;i<12;i++){const a=i/12*Math.PI*2,x=Math.cos(a)*22,z=Math.sin(a)*22,h=5+r()*3;
    if(Math.abs(x)<5&&Math.abs(z)>15)continue;
    const m=new T.Mesh(new T.BoxGeometry(1.4,h,1.4),stone);m.position.set(x,h/2,z);m.rotation.y=-a;m.castShadow=m.receiveShadow=true;this.group.add(m);
    for(let k=0;k<4;k++){const b=new T.Mesh(new T.BoxGeometry(1.44,.08,1.44),rune);b.position.y=-h/2+1+k*1.1;m.add(b);}
    this.colliders.push({x,z,r:1.1});}
-  const mat=new T.ShaderMaterial({uniforms:{uT:{value:0}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-   fragmentShader:'uniform float uT;varying vec2 vUv;void main(){vec2 p=vUv-.5;float r=length(p)*2.;float a=atan(p.y,p.x);float rings=smoothstep(.02,0.,abs(r-.95))+smoothstep(.015,0.,abs(r-.7))+smoothstep(.015,0.,abs(r-.4));float spokes=smoothstep(.04,0.,abs(sin(a*6.+uT*.2)))*step(.4,r)*step(r,.95);float glyph=step(.5,fract(a*12./6.2831+uT*.05))*smoothstep(.02,0.,abs(r-.82))*.0+smoothstep(.03,0.,abs(r-.82))*step(.5,fract(a*24./6.2831));float c=(rings+spokes*.5+glyph)*(.6+.4*sin(uT*1.5));gl_FragColor=vec4(vec3(.3,.9,1.)*c*.7,1.);}'});
-  const m=new T.Mesh(new T.PlaneGeometry(36,36).rotateX(-Math.PI/2),mat);m.position.y=.04;this.group.add(m);this.portalMats.push(mat);
+  this.runeCircle();
   for(let i=0;i<24;i++){const d=new T.Mesh(new T.DodecahedronGeometry(.3+r()*.6,0),stone);const a=r()*6.28,rr=8+r()*12;d.position.set(Math.cos(a)*rr,2+r()*5,Math.sin(a)*rr);d.rotation.set(r()*3,r()*3,0);d.castShadow=true;this.group.add(d);}
+ }
+ // the painted arena dims it: full strength read as neon against the daylight ground
+ private runeCircle(dim=1){
+  const mat=new T.ShaderMaterial({uniforms:{uT:{value:0},uDim:{value:dim}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   fragmentShader:'uniform float uT,uDim;varying vec2 vUv;void main(){vec2 p=vUv-.5;float r=length(p)*2.;float a=atan(p.y,p.x);float rings=smoothstep(.02,0.,abs(r-.95))+smoothstep(.015,0.,abs(r-.7))+smoothstep(.015,0.,abs(r-.4));float spokes=smoothstep(.04,0.,abs(sin(a*6.+uT*.2)))*step(.4,r)*step(r,.95);float glyph=step(.5,fract(a*12./6.2831+uT*.05))*smoothstep(.02,0.,abs(r-.82))*.0+smoothstep(.03,0.,abs(r-.82))*step(.5,fract(a*24./6.2831));float c=(rings+spokes*.5+glyph)*(.6+.4*sin(uT*1.5));gl_FragColor=vec4(vec3(.3,.9,1.)*c*.7*uDim,1.);}'});
+  const m=new T.Mesh(new T.PlaneGeometry(36,36).rotateX(-Math.PI/2),mat);m.position.y=.04;this.group.add(m);this.portalMats.push(mat);
+ }
+ // painted arena: six-sided monoliths tapering upward, weathered stone with moss at the foot and on every upper face,
+ // thin rune rings that glow cyan; floating stones higher and smaller, mossy on top. Same places and colliders.
+ private paintedArena(r:()=>number,before:Set<T.Object3D>){
+  const g=this.group,stone=new T.MeshStandardMaterial({color:'#a19d90',roughness:.95,metalness:0,flatShading:true});
+  stone.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
+   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;').replace('#include <map_fragment>',`#include <map_fragment>
+    vec3 nW=normalize(cross(dFdx(vWP),dFdy(vWP)));float n=fract(sin(dot(floor(vWP*2.3),vec3(12.9,78.2,37.7)))*43758.5);
+    float moss=max(smoothstep(.45,.8,abs(nW.y)),(1.-smoothstep(.2,1.5,vWP.y))*.85)*(.75+.25*n);
+    diffuseColor.rgb*=mix(.82,1.06,smoothstep(0.,5.,vWP.y))*(.94+.06*n);
+    diffuseColor.rgb=mix(diffuseColor.rgb,pow(vec3(.33,.45,.2),vec3(2.2))*(.85+.3*n),moss);`);};
+  stone.customProgramCacheKey=()=>'arena-stone';
+  const rune=new T.MeshStandardMaterial({color:'#0e3c46',emissive:'#38e6ff',emissiveIntensity:2.4,roughness:.6});
+  for(let i=0;i<12;i++){const a=i/12*Math.PI*2,x=Math.cos(a)*22,z=Math.sin(a)*22,h=4.2+r()*2.2;
+   if(Math.abs(x)<5&&Math.abs(z)>15)continue;
+   const R0=.84,R1=.56,m=new T.Mesh(new T.CylinderGeometry(R1,R0,h,6),stone);m.position.set(x,h/2,z);m.rotation.set((r()-.5)*.06,-a+r()*.4,(r()-.5)*.06);m.castShadow=m.receiveShadow=true;g.add(m);
+   for(let k=0;k<3;k++){const y=.9+k*1.05,t=y/h,rr=R0+(R1-R0)*t+.025;const b=new T.Mesh(new T.CylinderGeometry(rr-.01,rr+.01,.07,6),rune);b.position.y=y-h/2;m.add(b);}
+   this.colliders.push({x,z,r:1.1});}
+  this.runeCircle(.5);
+  for(let i=0;i<14;i++){const d=new T.Mesh(new T.DodecahedronGeometry(.3+r()*.45,0),stone);d.scale.set(1,.75,1);const a=r()*6.28,rr=9+r()*10;d.position.set(Math.cos(a)*rr,3.4+r()*2.6,Math.sin(a)*rr);d.rotation.set(r()*.5,r()*3,r()*.5);d.castShadow=true;g.add(d);}
+  const parts=g.children.filter(o=>!before.has(o));for(const o of parts)if((o as T.Mesh).isMesh&&!((o as T.Mesh).material as T.Material).transparent)ink(o,INK,INK_W);this.mergeStatic(parts);
  }
  // wind on the painted foliage: a copy of the kit material whose vertices lean with the wind. The base stays planted and
  // the lean grows with height (in metres, so grass flutters and crowns sway); each plant has its own phase, and gusts cross
@@ -687,7 +745,7 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
  // drifting air: spores, glowing motes, ash, snow, blowing sand
  private makeAir(kind:string){
   if(kind==='none')return;
-  if(PAINTED&&this.biome==='camp'){
+  if(PAINTED&&PAINT_IDS.has(this.biome)){
    const N=260,pos=new Float32Array(N*3),v=new Float32Array(N);
    for(let i=0;i<N;i++){pos[i*3]=(Math.random()-.5)*50;pos[i*3+1]=.3+Math.random()*6;pos[i*3+2]=(Math.random()-.5)*50;v[i]=Math.random();}
    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));

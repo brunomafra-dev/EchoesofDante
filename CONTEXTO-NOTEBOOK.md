@@ -1,6 +1,6 @@
-# Contexto para continuar em outro computador
+﻿# Contexto para continuar em outro computador
 
-Atualizado em 04/12/2026 (acampamento fechado; próximo: Profundezas do Guardião). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 05/12/2026 (Profundezas do Guardião, etapa 1 feita). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -42,7 +42,7 @@ Atualizado em 04/12/2026 (acampamento fechado; próximo: Profundezas do Guardiã
 - **Acampamento de vitrine: fechado e aprovado em 04/12** (`?estilo=pintado`):
   - natureza do kit, chão por shader, estruturas pintadas e relevo;
   - editor de layout (`?editor`, `layouts/camp.json`);
-  - vento, luz e cor e celular (`PHONE`, `mergeCamp`).
+  - vento, luz e cor e celular (`PHONE`, `mergeStatic`).
   - Histórico e números no `PLAN.md` (04/12).
 - **Agora: Profundezas do Guardião (`domain`)**, a floresta funda com a arena do Warden. Mesma receita, **uma etapa por vez, com aprovação do usuário entre elas**:
   1. natureza do kit e chão pintado, mais a arena repintada no estilo. Sem mudar colisões, ninhos e portais;
@@ -51,7 +51,9 @@ Atualizado em 04/12/2026 (acampamento fechado; próximo: Profundezas do Guardiã
   4. vento, esporos e folhas;
   5. luz e cor (floresta funda e fresca, mas de dia);
   6. celular.
-- **Por onde começar:** o `PLAN.md` (fim, 04/12) lista os pontos do `world.ts` que hoje só valem para `camp` e precisam virar uma tabela por região: relevo, chão, céu, luzes, bloom, tratamento, sol, ar, folhas, editor e `vite.config.ts`.
+- **Etapa 1 feita em 05/12, aguarda playtest:** floresta do kit (tipos novos `p_twisted2`, `p_dead2`, `p_shelf`; kit regerado), chão de floresta (`uForest`, máscara com anel e trilhas), monolitos pintados (`paintedArena`), círculo rúnico mais fraco. `PAINT_IDS` liga o estilo por região. Detalhes no `PLAN.md` (05/12).
+- **Próxima, depois da aprovação:** etapa 2, relevo dentro da floresta (morros e barrancos fora da arena; hoje `paintedMounds` lê só `LAYOUT.mounds` do acampamento).
+- **Fotos:** `region-style.mjs <pasta> domain [base] [gpu] [atual|pintado]`.
 - **Cuidado:** o jogo padrão (sem parâmetro) e o acampamento pintado aprovado não podem mudar. Tire fotos de antes e depois do acampamento (`camp-light.mjs`) para provar.
 - **Lição:** neste estilo, o salto vem da arte (estruturas, vento, relevo, luz e cor), não da qualidade técnica. Kit em `public/assets/3d-new/nature/nature-kit.glb`, tipos `p_*` em `world.ts`.
 - **Ferramentas externas:** `docs/3d-new/FERRAMENTAS-EXTERNAS.md`. O MCP for Blender fica para a etapa dos humanos.
