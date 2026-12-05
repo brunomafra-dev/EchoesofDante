@@ -1,4 +1,4 @@
-﻿# Contexto para continuar em outro computador
+# Contexto para continuar em outro computador
 
 Atualizado em 05/12/2026 (Profundezas do Guardião, etapa 1 feita). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
