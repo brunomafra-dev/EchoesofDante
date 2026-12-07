@@ -299,7 +299,7 @@ function inputDir(){
   if(keys.has('KeyW')||keys.has('ArrowUp'))d.z-=1;if(keys.has('KeyS')||keys.has('ArrowDown'))d.z+=1;
   if(keys.has('KeyA')||keys.has('ArrowLeft'))d.x-=1;if(keys.has('KeyD')||keys.has('ArrowRight'))d.x+=1;
   if(joy.id!==-1&&Math.hypot(joy.x,joy.y)>.15){d.x+=joy.x;d.z+=joy.y;}
-  return d;
+  return toView(d);
 }
 
 // ---------- companion (Domador) ----------
@@ -443,14 +443,24 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0);
 function updateAim(){ray.setFromCamera(mouse,camera);ray.ray.intersectPlane(plane,aimPoint);}
 
 // ---------- camera ----------
-const camPos=new T.Vector3(),camLook=new T.Vector3(),cTmp=new T.Vector3();let zoom=1,previewYaw=-.55;let close:{bone:string;off:T.Vector3}|null=null;let fixedCam:[T.Vector3,T.Vector3]|null=null;
+const camPos=new T.Vector3(),camLook=new T.Vector3(),cTmp=new T.Vector3();let zoom=1,previewYaw=-.55;
+// orbit camera, as in World of Warcraft: yaw round the hero (0 = from the south, as before), pitch and distance.
+// The default is exactly the old three-quarter view; the player's choice is kept on this device.
+const CAM_P0=Math.atan2(10.5,8.6),CAM_D0=Math.hypot(10.5,8.6),CAM_P=[.38,1.36],CAM_Z=[.35,1.5];
+let camYaw=0,camPitch=CAM_P0;
+try{const c=JSON.parse(localStorage.getItem('dante3d.cam')??'null');if(c){camYaw=+c.y||0;camPitch=T.MathUtils.clamp(+c.p||CAM_P0,CAM_P[0],CAM_P[1]);zoom=T.MathUtils.clamp(+c.z||1,CAM_Z[0],CAM_Z[1]);}}catch{/* keep the default */}
+let camSaveT=0;function camSave(){clearTimeout(camSaveT);camSaveT=window.setTimeout(()=>{try{localStorage.setItem('dante3d.cam',JSON.stringify({y:+camYaw.toFixed(3),p:+camPitch.toFixed(3),z:+zoom.toFixed(3)}));}catch{/* private mode */}},400);}
+function camTurn(dy:number,dp:number,dz=0){camYaw+=dy;camPitch=T.MathUtils.clamp(camPitch+dp,CAM_P[0],CAM_P[1]);zoom=T.MathUtils.clamp(zoom+dz,CAM_Z[0],CAM_Z[1]);camSave();}
+function camReset(){camYaw=0;camPitch=CAM_P0;zoom=1;camSave();}
+// a direction given on screen (keys, joystick, skill drag) turned to the ground under the current camera
+const UPV=new T.Vector3(0,1,0);function toView(d:T.Vector3){return d.applyAxisAngle(UPV,camYaw);}let close:{bone:string;off:T.Vector3}|null=null;let fixedCam:[T.Vector3,T.Vector3]|null=null;
 function updateCamera(dt:number){
   const target=mode==='play'?1:0;camBlend+=(target-camBlend)*Math.min(1,dt*2.6);
   const k=camBlend*camBlend*(3-2*camBlend);
   // creator: close, side-lit portrait ; play: ARPG three-quarter overhead
   const narrow=innerWidth<700;
   const cp=narrow?cTmp.set(pos.x,pos.y+1.5,pos.z+5.6):cTmp.set(pos.x-.4,pos.y+1.4,pos.z+4.2),cl=narrow?new T.Vector3(pos.x,pos.y+.4,pos.z):new T.Vector3(pos.x-.95,pos.y+1.0,pos.z);
-  const pp=new T.Vector3(pos.x,pos.y+10.5*zoom,pos.z+8.6*zoom),pl=new T.Vector3(pos.x,pos.y+.9,pos.z);
+  const D=CAM_D0*zoom,ch=Math.cos(camPitch)*D,pp=new T.Vector3(pos.x+Math.sin(camYaw)*ch,pos.y+Math.sin(camPitch)*D,pos.z+Math.cos(camYaw)*ch),pl=new T.Vector3(pos.x,pos.y+.9,pos.z);
   camPos.copy(cp).lerp(pp,k);camLook.copy(cl).lerp(pl,k);
   if(close&&hero.model){const b=hero.model.getObjectByName(close.bone);if(b){hero.model.updateMatrixWorld(true);const c=b.getWorldPosition(new T.Vector3());camLook.copy(c);camPos.copy(c).add(close.off.clone().applyAxisAngle(new T.Vector3(0,1,0),hero.model.rotation.y));}}
   if(vfx.shake>.01){const s=vfx.shake*.35;camPos.x+=(Math.random()-.5)*s;camPos.y+=(Math.random()-.5)*s;camPos.z+=(Math.random()-.5)*s;}
@@ -682,11 +692,21 @@ function cvJoy(){
   const end=(e:PointerEvent)=>{if(e.pointerId!==joy.id)return;joy.id=-1;joy.x=joy.y=0;joyShow(false);($('joy').firstElementChild as HTMLElement).style.transform='';};
   addEventListener('pointerup',end);addEventListener('pointercancel',end);
 }
+// two fingers on the game area: pinch zooms, dragging both turns (sideways) and tilts (up/down) the camera.
+// Nothing happens until they move, so a stray second touch does not stop the walk.
+{const cv=renderer.domElement,pts=new Map<number,{x:number;y:number}>();let g:{d:number;cx:number;cy:number;on:boolean}|null=null;
+ const mid=()=>{const a=[...pts.values()];return{d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),cx:(a[0].x+a[1].x)/2,cy:(a[0].y+a[1].y)/2};};
+ cv.addEventListener('pointerdown',e=>{if(!touch||mode!=='play')return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===2)g={...mid(),on:false};});
+ addEventListener('pointermove',e=>{const q=pts.get(e.pointerId);if(!q)return;q.x=e.clientX;q.y=e.clientY;if(!g||pts.size!==2)return;const m=mid();
+  if(!g.on&&(Math.abs(m.d-g.d)>12||Math.hypot(m.cx-g.cx,m.cy-g.cy)>12)){g.on=true;if(pts.has(joy.id)){joy.id=-1;joy.x=joy.y=0;joyShow(false);}g.d=m.d;g.cx=m.cx;g.cy=m.cy;return;}
+  // until the gesture starts, compare with where the fingers first touched; then follow it step by step
+  if(g.on){camTurn(-(m.cx-g.cx)*.008,(m.cy-g.cy)*.005,g.d>0&&m.d>0?(g.d/m.d-1)*.9:0);g.d=m.d;g.cx=m.cx;g.cy=m.cy;}});
+ const end=(e:PointerEvent)=>{if(!pts.delete(e.pointerId))return;if(pts.size<2)g=null;};addEventListener('pointerup',end);addEventListener('pointercancel',end);}
 // skill button: tap = cast at the nearest creature, drag = aim (direction, or spot for the astral field)
 const aimRing=new T.Mesh(new T.RingGeometry(.7,1,40).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#ffd27a',transparent:true,opacity:.7,blending:T.AdditiveBlending,depthWrite:false}));aimRing.visible=false;world.scene.add(aimRing);
 const qd={id:-1,sx:0,sy:0,moved:false};
 function qAim(dx:number,dy:number){
-  const l=Math.hypot(dx,dy);if(l<14){autoAim();qd.moved=false;}else{qd.moved=true;const dir=new T.Vector3(dx/l,0,dy/l),dist=cls()==='astral'?T.MathUtils.clamp(l/90*9,2,9):7;aimPoint.copy(pos).addScaledVector(dir,dist);}
+  const l=Math.hypot(dx,dy);if(l<14){autoAim();qd.moved=false;}else{qd.moved=true;const dir=toView(new T.Vector3(dx/l,0,dy/l)),dist=cls()==='astral'?T.MathUtils.clamp(l/90*9,2,9):7;aimPoint.copy(pos).addScaledVector(dir,dist);}
   aimRing.position.copy(aimPoint).setY(.06);aimRing.scale.setScalar(cls()==='astral'?2.7:.8);
 }
 {
@@ -709,13 +729,13 @@ document.addEventListener('gesturestart',e=>e.preventDefault());$('t-act').addEv
 // options & help: one closable panel; controls are explained there, shown once on the first run
 function openModal(kind:'options'|'help'){
   const m=$('modal'),body=$('mbody');m.classList.remove('talking');talking=null;$('mtitle').textContent=kind==='help'?'Controles':'Opções';
-  const pc=`<h3>Computador</h3><ul><li><b>WASD</b> ou <b>setas</b>: andar · <b>Shift</b>: correr</li><li><b>Botão esquerdo</b> (segure para continuar) ou <b>J</b>: atacar na direção do cursor · Guerreiro: clique num inimigo distante para a investida</li><li><b>Botão direito</b> ou <b>Q</b>: habilidade da classe (Guerreiro: redemoinho na hora)</li><li><b>E</b>: trocar elemento (Astral)</li><li><b>Espaço</b>: esquiva · roda do mouse: zoom</li><li><b>F</b>: falar com alguém da base ou analisar um ponto da missão</li><li><b>R</b>: poção de cura · <b>I</b>: equipamento e mochila</li></ul>`;
-  const mob=`<h3>Celular</h3><ul><li>Toque e arraste no lado esquerdo da tela: <b>andar</b></li><li><b>Atacar</b>: mira sozinho no inimigo mais próximo</li><li>Botão da <b>habilidade</b>: toque para usar no mais próximo ou <b>arraste para mirar</b> e solte</li><li><b>Esquiva</b> e <b>elemento</b> (Astral) nos botões menores</li><li>Perto de alguém ou de um ponto da missão aparece o botão <b>Falar</b> / <b>Analisar</b></li><li>Botão <b>R</b> ao lado da vida: poção · botão da <b>mochila</b> no canto: equipamento</li></ul>`;
+  const pc=`<h3>Computador</h3><ul><li><b>WASD</b> ou <b>setas</b>: andar · <b>Shift</b>: correr</li><li><b>Botão esquerdo</b> (segure para continuar) ou <b>J</b>: atacar na direção do cursor · Guerreiro: clique num inimigo distante para a investida</li><li><b>Clique com o botão direito</b> ou <b>Q</b>: habilidade da classe (Guerreiro: redemoinho na hora)</li><li><b>Segurar o botão direito e arrastar</b>: girar e inclinar a câmera · roda do mouse: aproximar e afastar · <b>Home</b>: câmera padrão</li><li><b>E</b>: trocar elemento (Astral)</li><li><b>Espaço</b>: esquiva</li><li><b>F</b>: falar com alguém da base ou analisar um ponto da missão</li><li><b>R</b>: poção de cura · <b>I</b>: equipamento e mochila</li></ul>`;
+  const mob=`<h3>Celular</h3><ul><li>Toque e arraste no lado esquerdo da tela: <b>andar</b></li><li><b>Atacar</b>: mira sozinho no inimigo mais próximo</li><li>Botão da <b>habilidade</b>: toque para usar no mais próximo ou <b>arraste para mirar</b> e solte</li><li><b>Esquiva</b> e <b>elemento</b> (Astral) nos botões menores</li><li>Perto de alguém ou de um ponto da missão aparece o botão <b>Falar</b> / <b>Analisar</b></li><li>Botão <b>R</b> ao lado da vida: poção · botão da <b>mochila</b> no canto: equipamento</li><li><b>Dois dedos</b> na tela: pinça aproxima e afasta, arrastar gira e inclina a câmera</li></ul>`;
   const help=(touch?mob+pc:pc+mob)+`<p class="note">Portais de pedra levam às outras regiões: norte avança, sul volta. A seta dourada aponta o próximo objetivo da missão.</p>`;
-  body.innerHTML=kind==='help'?help:`<div class="opts"><button id="o-help">Ver controles</button><button id="o-quality">${quality==='high'?'Qualidade: alta':'Qualidade: leve'}</button><button id="o-music">${sound.musicOn?'Música: ligada':'Música: desligada'}</button><button id="o-sfx">${sound.sfxOn?'Efeitos: ligados':'Efeitos: desligados'}</button><button id="o-journal">Diário de missões</button><button id="o-atlas">Atlas de Dante</button><button id="o-coop">Jogar junto (online)</button><button id="o-prologue">Rever a chegada a Dante</button><button id="o-gear">Equipamento e mochila</button><button id="o-creator">Trocar de personagem</button><p class="note" id="o-fps">${fpsShown?fpsShown+' quadros por segundo':''}</p></div>`;
+  body.innerHTML=kind==='help'?help:`<div class="opts"><button id="o-help">Ver controles</button><button id="o-cam">Câmera padrão</button><button id="o-quality">${quality==='high'?'Qualidade: alta':'Qualidade: leve'}</button><button id="o-music">${sound.musicOn?'Música: ligada':'Música: desligada'}</button><button id="o-sfx">${sound.sfxOn?'Efeitos: ligados':'Efeitos: desligados'}</button><button id="o-journal">Diário de missões</button><button id="o-atlas">Atlas de Dante</button><button id="o-coop">Jogar junto (online)</button><button id="o-prologue">Rever a chegada a Dante</button><button id="o-gear">Equipamento e mochila</button><button id="o-creator">Trocar de personagem</button><p class="note" id="o-fps">${fpsShown?fpsShown+' quadros por segundo':''}</p></div>`;
   m.classList.add('on');
   if(kind==='options'){
-   $('o-help').onclick=()=>openModal('help');$('o-journal').onclick=()=>openJournal();$('o-atlas').onclick=()=>openAtlas();$('o-coop').onclick=()=>openCoop();$('o-prologue').onclick=()=>{closeModal();playPrologue();};$('o-gear').onclick=openGear;
+   $('o-help').onclick=()=>openModal('help');$('o-cam').onclick=()=>{camReset();closeModal();};$('o-journal').onclick=()=>openJournal();$('o-atlas').onclick=()=>openAtlas();$('o-coop').onclick=()=>openCoop();$('o-prologue').onclick=()=>{closeModal();playPrologue();};$('o-gear').onclick=openGear;
    $('o-music').onclick=()=>{sound.toggleMusic();$('o-music').textContent=sound.musicOn?'Música: ligada':'Música: desligada';};
    $('o-sfx').onclick=()=>{sound.toggleSfx();$('o-sfx').textContent=sound.sfxOn?'Efeitos: ligados':'Efeitos: desligados';};
    $('o-quality').onclick=()=>{setQuality(quality==='high'?'low':'high');($('o-quality')).textContent=quality==='high'?'Qualidade: alta':'Qualidade: leve';};
@@ -1340,10 +1360,15 @@ addEventListener('keydown',e=>{
   else if(e.code==='KeyM'&&!e.repeat&&mode==='play'){if($('modal').classList.contains('on')&&$('mtitle').textContent==='Atlas de Dante')closeModal();else openAtlas();}
   else if(e.code==='KeyI'&&!e.repeat){if($('modal').classList.contains('on')&&$('mtitle').textContent==='Equipamento')closeModal();else openGear();}
   else if(e.code==='KeyE'&&!e.repeat){if(!interact())cycleElement();}
+  else if(e.code==='Home'&&!e.repeat)camReset();
 });
 addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='KeyQ'){updateAim();skillUp();}});
 const cv=renderer.domElement;
+// right button: a click casts the class skill at the cursor, a drag turns the camera (sideways) and tilts it (up/down)
+const rd={x:0,y:0,moved:false,id:-1};
 cv.addEventListener('pointermove',e=>{
+  if(rightDown&&e.pointerId===rd.id){if(!rd.moved&&Math.hypot(e.clientX-rd.x,e.clientY-rd.y)>6)rd.moved=true;
+   if(rd.moved){camTurn(-e.movementX*.006,e.movementY*.004);return;}}
   mouse.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);
   if(mode==='creator'&&(e.buttons&1))previewYaw+=e.movementX*.012;
 });
@@ -1352,12 +1377,12 @@ cv.addEventListener('pointerdown',e=>{
   if(mode!=='play')return;
   if(touch)return;
   updateAim();
-  if(e.button===2){rightDown=true;faceTo(aimPoint);skillDown();return;}
+  if(e.button===2){rightDown=true;rd.x=e.clientX;rd.y=e.clientY;rd.moved=false;rd.id=e.pointerId;cv.setPointerCapture(e.pointerId);return;}
   if(e.button===0){mouseDown=true;faceTo(aimPoint);tryAttack();}
 });
-addEventListener('pointerup',e=>{if(e.button===2&&rightDown){rightDown=false;updateAim();skillUp();}if(e.button===0)mouseDown=false;});
+addEventListener('pointerup',e=>{if(e.button===2&&rightDown){rightDown=false;rd.id=-1;if(!rd.moved&&mode==='play'){updateAim();faceTo(aimPoint);skillDown();skillUp();}}if(e.button===0)mouseDown=false;});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
-cv.addEventListener('wheel',e=>{zoom=Math.min(1.5,Math.max(.6,zoom+e.deltaY*.0008));},{passive:true});
+cv.addEventListener('wheel',e=>{if(mode==='play')camTurn(0,0,e.deltaY*.0008);else zoom=Math.min(1.5,Math.max(.6,zoom+e.deltaY*.0008));},{passive:true});
 
 // ---------- loop ----------
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();world.resize(w,h,renderer.getPixelRatio());}
@@ -1483,7 +1508,7 @@ function frame(){
   requestAnimationFrame(frame);
 })();
 // QA hooks
-(window as unknown as {__d3:unknown}).__d3={get state(){return{level:gear.level,xp:gear.xp,hpMax,potions:gear.potions,credits:gear.economy.credits,materials:[...gear.economy.materials],bag:gear.bag.map(i=>i.id),worn:{...gear.slots},drops:drops.length,mode,hp,mana,kills,dead,anim:hero.currentName,pos:pos.toArray(),clips:[...hero.clips.keys()],enemies:enemies.length,look,name:heroName(),pet:pet?.id??null,petPos:pet?pet.g.position.toArray():null,petAnim:pet?.look?.cur??null,shield:now()<shieldUntil,biome:world.biome,roster:roster.list.map(h=>h.name),reachable:BIOME_ORDER.filter(reachable)};},cam:(px:number,py:number,pz:number,tx:number,ty:number,tz:number)=>{fixedCam=px===undefined?null:[new T.Vector3(px,py,pz),new T.Vector3(tx,ty,tz)];},advance:(sec:number)=>{for(let i=0;i<sec*30;i++)tick(1/30);},vfx,goBiome,bossNow:()=>{biomeKills=99;},scene:world.scene,hero,renderer,npcs:(v:boolean)=>{for(const n of npcs)n.char.root.visible=v;npcHidden=!v;},shadows:(v:boolean)=>{renderer.shadowMap.enabled=v;world.scene.traverse(o=>{const m=(o as T.Mesh).material as T.Material|undefined;if(m)m.needsUpdate=true;});},finish:(s?:number,p?:number)=>{if(s!==undefined){finishStep=s;world.finishStep(s);}if(p!==undefined){pr=p;renderer.setPixelRatio(p);resize();}return{step:finishStep,pr,quality};},perf:(n=10)=>{const t0=performance.now();for(let i=0;i<n;i++)tick(1/30);const t1=performance.now();renderer.info.autoReset=false;renderer.info.reset();world.render(camera,time);const calls=renderer.info.render.calls,tris=renderer.info.render.triangles;renderer.info.autoReset=true;const t2=performance.now();for(let i=0;i<n;i++){if(quality==='high')world.render(camera,time);else renderer.render(world.scene,camera);}const t3=performance.now();let lights=0,meshes=0,skinned=0;world.scene.traverseVisible(o=>{if((o as T.Light).isLight)lights++;if((o as T.Mesh).isMesh)meshes++;if((o as T.SkinnedMesh).isSkinnedMesh)skinned++;});return{tick:+((t1-t0)/n).toFixed(2),render:+((t3-t2)/n).toFixed(1),calls,tris,programs:renderer.info.programs?.length,lights,meshes,skinned,pr:renderer.getPixelRatio()};},journal:()=>journal,sharing:()=>({id:net.id,keeper:keeperId(),following:following(),sharing:sharing(),synced}),killLog:()=>killLog,safe:()=>{hp=hpMax;mana=100;invulnUntil=now()+1.5;if(dead){dead=false;document.body.classList.remove('dead');hero.play('Idle_Loop',{fade:.1});}},mobs:()=>enemies.map(e=>({i:e.netId,sl:e.slowed,k:e.kind,p:e.puppet,s:e.state,hp:+e.hp.toFixed(1),x:+e.pos.x.toFixed(2),z:+e.pos.z.toFixed(2)})),peerInfo:()=>[...peers.values()].map(p=>({name:p.profile.name,cls:p.profile.cls,vis:p.char.root.visible,pet:p.pet?.id??null,petVis:p.pet?.g.visible??false,petPos:p.pet?p.pet.g.position.toArray().map(v=>+v.toFixed(2)):null})),ghosts:()=>projs.filter(x=>x.ghost).length,tp:(x:number,z:number)=>{pos.set(x,0,z);},interact,openPen,pet:()=>pet,petHurt:(d:number)=>pet?.hurt(d,pet.g.position.clone().setZ(pet.g.position.z+1)),beat:(k:string)=>{journal.beat(k);sealPortals();renderBiomes();},gear:()=>gear,xp:(n:number)=>gainXp(n,pos),give:(id:EquipmentId)=>{gear.take(id);hud();},openGear,openService:(id:NpcId)=>openService(id),drink:drinkPotion,refreshGear,hurt:(d:number,close=false)=>damage(d,pos.clone().setZ(pos.z+1),close),dropAt:()=>drops.map(d=>[d.g.position.x,d.g.position.z,d.item??null]),talkTo:(id:string)=>{const n=npcs.find(x=>x.def.id===id);if(n){pos.set(n.pos.x,0,n.pos.z+1.6);openTalk(n);}},goal:(id:string)=>{const g=journal.open().find(x=>x.id===id);if(g)goalDone(g);},enter,change,tryAttack,roll,skill:(hold=.6)=>{skillDown();later(hold,skillUp);},cycleElement,keys,aim:(x:number,z:number)=>{qaAim=true;aimPoint.set(x,0,z);},qa:{T,ink,menace,glb:(u:string)=>new GLTFLoader().loadAsync(u)},list:()=>enemies,habs:()=>habs,hp:()=>hp,bars:()=>[bars.size,mode],spawn:(x:number,z:number,k:SpeciesId='crawler')=>{const e=new Creature(k,x,z,world.scene);enemies.push(e);return e;},mount:(px:number,py:number,pz:number,rx:number,ry:number,rz:number)=>{if(hero.weapon){hero.weapon.position.set(px,py,pz);hero.weapon.rotation.set(rx,ry,rz);}},zoom:(z:number)=>{zoom=z;},close:(bone:string,x:number,y:number,z:number)=>{close=bone?{bone,off:new T.Vector3(x,y,z)}:null;},calib:(tx:number,ty:number,tz:number)=>{
+(window as unknown as {__d3:unknown}).__d3={get state(){return{level:gear.level,xp:gear.xp,hpMax,potions:gear.potions,credits:gear.economy.credits,materials:[...gear.economy.materials],bag:gear.bag.map(i=>i.id),worn:{...gear.slots},drops:drops.length,mode,hp,mana,kills,dead,anim:hero.currentName,pos:pos.toArray(),clips:[...hero.clips.keys()],enemies:enemies.length,look,name:heroName(),pet:pet?.id??null,petPos:pet?pet.g.position.toArray():null,petAnim:pet?.look?.cur??null,shield:now()<shieldUntil,biome:world.biome,roster:roster.list.map(h=>h.name),reachable:BIOME_ORDER.filter(reachable)};},orbit:(y?:number,p?:number,z?:number)=>{if(y!==undefined)camYaw=y;if(p!==undefined)camPitch=p;if(z!==undefined)zoom=z;return{yaw:camYaw,pitch:camPitch,zoom,cam:camera.position.toArray(),hero:pos.toArray(),skillReady:skillReady-now()};},cam:(px:number,py:number,pz:number,tx:number,ty:number,tz:number)=>{fixedCam=px===undefined?null:[new T.Vector3(px,py,pz),new T.Vector3(tx,ty,tz)];},advance:(sec:number)=>{for(let i=0;i<sec*30;i++)tick(1/30);},vfx,goBiome,bossNow:()=>{biomeKills=99;},scene:world.scene,hero,renderer,npcs:(v:boolean)=>{for(const n of npcs)n.char.root.visible=v;npcHidden=!v;},shadows:(v:boolean)=>{renderer.shadowMap.enabled=v;world.scene.traverse(o=>{const m=(o as T.Mesh).material as T.Material|undefined;if(m)m.needsUpdate=true;});},finish:(s?:number,p?:number)=>{if(s!==undefined){finishStep=s;world.finishStep(s);}if(p!==undefined){pr=p;renderer.setPixelRatio(p);resize();}return{step:finishStep,pr,quality};},perf:(n=10)=>{const t0=performance.now();for(let i=0;i<n;i++)tick(1/30);const t1=performance.now();renderer.info.autoReset=false;renderer.info.reset();world.render(camera,time);const calls=renderer.info.render.calls,tris=renderer.info.render.triangles;renderer.info.autoReset=true;const t2=performance.now();for(let i=0;i<n;i++){if(quality==='high')world.render(camera,time);else renderer.render(world.scene,camera);}const t3=performance.now();let lights=0,meshes=0,skinned=0;world.scene.traverseVisible(o=>{if((o as T.Light).isLight)lights++;if((o as T.Mesh).isMesh)meshes++;if((o as T.SkinnedMesh).isSkinnedMesh)skinned++;});return{tick:+((t1-t0)/n).toFixed(2),render:+((t3-t2)/n).toFixed(1),calls,tris,programs:renderer.info.programs?.length,lights,meshes,skinned,pr:renderer.getPixelRatio()};},journal:()=>journal,sharing:()=>({id:net.id,keeper:keeperId(),following:following(),sharing:sharing(),synced}),killLog:()=>killLog,safe:()=>{hp=hpMax;mana=100;invulnUntil=now()+1.5;if(dead){dead=false;document.body.classList.remove('dead');hero.play('Idle_Loop',{fade:.1});}},mobs:()=>enemies.map(e=>({i:e.netId,sl:e.slowed,k:e.kind,p:e.puppet,s:e.state,hp:+e.hp.toFixed(1),x:+e.pos.x.toFixed(2),z:+e.pos.z.toFixed(2)})),peerInfo:()=>[...peers.values()].map(p=>({name:p.profile.name,cls:p.profile.cls,vis:p.char.root.visible,pet:p.pet?.id??null,petVis:p.pet?.g.visible??false,petPos:p.pet?p.pet.g.position.toArray().map(v=>+v.toFixed(2)):null})),ghosts:()=>projs.filter(x=>x.ghost).length,tp:(x:number,z:number)=>{pos.set(x,0,z);},interact,openPen,pet:()=>pet,petHurt:(d:number)=>pet?.hurt(d,pet.g.position.clone().setZ(pet.g.position.z+1)),beat:(k:string)=>{journal.beat(k);sealPortals();renderBiomes();},gear:()=>gear,xp:(n:number)=>gainXp(n,pos),give:(id:EquipmentId)=>{gear.take(id);hud();},openGear,openService:(id:NpcId)=>openService(id),drink:drinkPotion,refreshGear,hurt:(d:number,close=false)=>damage(d,pos.clone().setZ(pos.z+1),close),dropAt:()=>drops.map(d=>[d.g.position.x,d.g.position.z,d.item??null]),talkTo:(id:string)=>{const n=npcs.find(x=>x.def.id===id);if(n){pos.set(n.pos.x,0,n.pos.z+1.6);openTalk(n);}},goal:(id:string)=>{const g=journal.open().find(x=>x.id===id);if(g)goalDone(g);},enter,change,tryAttack,roll,skill:(hold=.6)=>{skillDown();later(hold,skillUp);},cycleElement,keys,aim:(x:number,z:number)=>{qaAim=true;aimPoint.set(x,0,z);},qa:{T,ink,menace,glb:(u:string)=>new GLTFLoader().loadAsync(u)},list:()=>enemies,habs:()=>habs,hp:()=>hp,bars:()=>[bars.size,mode],spawn:(x:number,z:number,k:SpeciesId='crawler')=>{const e=new Creature(k,x,z,world.scene);enemies.push(e);return e;},mount:(px:number,py:number,pz:number,rx:number,ry:number,rz:number)=>{if(hero.weapon){hero.weapon.position.set(px,py,pz);hero.weapon.rotation.set(rx,ry,rz);}},zoom:(z:number)=>{zoom=z;},close:(bone:string,x:number,y:number,z:number)=>{close=bone?{bone,off:new T.Vector3(x,y,z)}:null;},calib:(tx:number,ty:number,tz:number)=>{
  const w=hero.weapon,h=hero.hand;if(!w||!h)return null;hero.model.updateMatrixWorld(true);
  const mq=hero.model.getWorldQuaternion(new T.Quaternion()),hq=h.getWorldQuaternion(new T.Quaternion());
  const hm=mq.clone().invert().multiply(hq);const wq=hm.clone().multiply(w.quaternion);

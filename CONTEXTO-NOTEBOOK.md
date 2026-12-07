@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 05/12/2026 (Profundezas do Guardião, etapa 1 feita). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 07/12/2026 (Profundezas etapa 1 aprovada; câmera orbital feita). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -51,8 +51,9 @@ Atualizado em 05/12/2026 (Profundezas do Guardião, etapa 1 feita). Este arquivo
   4. vento, esporos e folhas;
   5. luz e cor (floresta funda e fresca, mas de dia);
   6. celular.
-- **Etapa 1 feita em 05/12, aguarda playtest:** floresta do kit (tipos novos `p_twisted2`, `p_dead2`, `p_shelf`; kit regerado), chão de floresta (`uForest`, máscara com anel e trilhas), monolitos pintados (`paintedArena`), círculo rúnico mais fraco. `PAINT_IDS` liga o estilo por região. Detalhes no `PLAN.md` (05/12).
-- **Próxima, depois da aprovação:** etapa 2, relevo dentro da floresta (morros e barrancos fora da arena; hoje `paintedMounds` lê só `LAYOUT.mounds` do acampamento).
+- **Etapa 1 aprovada em 07/12:** floresta do kit (tipos novos `p_twisted2`, `p_dead2`, `p_shelf`; kit regerado), chão de floresta (`uForest`, máscara com anel e trilhas), monolitos pintados (`paintedArena`), círculo rúnico mais fraco. `PAINT_IDS` liga o estilo por região. Detalhes no `PLAN.md` (05/12).
+- **Câmera orbital (07/12, aguarda playtest), fora da sequência, a pedido:** arrastar com o botão direito gira e inclina, clique no direito é a habilidade, roda e pinça aproximam, dois dedos giram no celular, Home e Opções > "Câmera padrão" voltam ao padrão (que é a vista antiga). Andar segue a câmera. Teste: `camera-orbit.mjs`; gancho `__d3.orbit`. Limite: árvores podem tapar a visão com a câmera baixa.
+- **Próxima, depois da aprovação da câmera:** etapa 2, relevo dentro da floresta (morros e barrancos fora da arena; hoje `paintedMounds` lê só `LAYOUT.mounds` do acampamento).
 - **Fotos:** `region-style.mjs <pasta> domain [base] [gpu] [atual|pintado]`.
 - **Cuidado:** o jogo padrão (sem parâmetro) e o acampamento pintado aprovado não podem mudar. Tire fotos de antes e depois do acampamento (`camp-light.mjs`) para provar.
 - **Lição:** neste estilo, o salto vem da arte (estruturas, vento, relevo, luz e cor), não da qualidade técnica. Kit em `public/assets/3d-new/nature/nature-kit.glb`, tipos `p_*` em `world.ts`.
