@@ -122,6 +122,16 @@ const WIND=new Set(['p_tree','p_pine','p_twisted','p_dead','p_twisted2','p_dead2
 const LOW=new Set(['p_grass','p_fern','p_plant']);
 // one direction for the whole camp, so grass, crowns and falling leaves agree
 const WIND_DIR=new T.Vector3(1,0,.35).normalize();
+// the painted air, per region. Camp: warm pollen in the sun and a few leaves carried by the wind. Profundezas: pale
+// spores rising slowly from the moss, and more leaves in the colours of the forest floor, falling slower in the still
+// air under the canopy and resting a while where they land.
+interface AirLook{motes:number;color:string;inner:string;outer:string;size:number;opacity:number;rise:number;drift:number;
+ leaves:number;palette:string[];fall:number;fallVar:number;push:number;rest:number}
+const AIR:Partial<Record<BiomeId,AirLook>>={
+ camp:{motes:260,color:'#fff3cc',inner:'rgba(255,250,225,1)',outer:'rgba(255,236,170,.35)',size:.2,opacity:.75,rise:0,drift:.35,
+  leaves:46,palette:['#7fae3a','#a7c24a','#d9a43a','#c8642e','#5f8f2e'],fall:.35,fallVar:.4,push:.9,rest:0},
+ domain:{motes:320,color:'#e4f0d4',inner:'rgba(244,250,236,1)',outer:'rgba(214,236,206,.3)',size:.18,opacity:.85,rise:.12,drift:.12,
+  leaves:64,palette:['#5f7f2e','#7f9238','#a8843a','#8c5a2c','#4a6628','#b8964a'],fall:.22,fallVar:.3,push:.45,rest:4}};
 
 export class World{
  scene=new T.Scene();colliders:Collider[]=[];moon=new T.DirectionalLight('#9bb2e6',2.3);hemi=new T.HemisphereLight('#7f93bd','#2a2a22',1.25);
@@ -741,25 +751,26 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
   c.customProgramCacheKey=()=>'painted-wind';this.windMats.set(m,c);return c;
  }
  // painted camp: soft round pollen in the sunlight and a few leaves falling round the hero, carried by the same wind
- private leaves:{mesh:T.InstancedMesh;p:Float32Array}|null=null;
- private makeLeaves(){
-  const N=46,g=new T.PlaneGeometry(.26,.16);
+ private leaves:{mesh:T.InstancedMesh;p:Float32Array;look:AirLook}|null=null;
+ private makeLeaves(look:AirLook){
+  const N=look.leaves,g=new T.PlaneGeometry(.26,.16);
   const mat=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:1,vertexColors:false});
   const mesh=new T.InstancedMesh(g,mat,N);mesh.frustumCulled=false;mesh.castShadow=false;
-  const pal=['#7fae3a','#a7c24a','#d9a43a','#c8642e','#5f8f2e'].map(x=>new T.Color(x));
-  // per leaf: x, y, z, spin phase, fall speed, flutter
-  const p=new Float32Array(N*6);for(let i=0;i<N;i++){p[i*6]=(Math.random()-.5)*36;p[i*6+1]=Math.random()*7;p[i*6+2]=(Math.random()-.5)*36;p[i*6+3]=Math.random()*6.28;p[i*6+4]=.35+Math.random()*.4;p[i*6+5]=Math.random();mesh.setColorAt(i,pal[i%pal.length]);}
-  this.group.add(mesh);this.leaves={mesh,p};
+  const pal=look.palette.map(x=>new T.Color(x));
+  // per leaf: x, y, z, spin phase, fall speed, flutter, time left lying on the ground
+  const p=new Float32Array(N*7);for(let i=0;i<N;i++){p[i*7]=(Math.random()-.5)*36;p[i*7+1]=Math.random()*7;p[i*7+2]=(Math.random()-.5)*36;p[i*7+3]=Math.random()*6.28;p[i*7+4]=look.fall+Math.random()*look.fallVar;p[i*7+5]=Math.random();mesh.setColorAt(i,pal[i%pal.length]);}
+  this.group.add(mesh);this.leaves={mesh,p,look};
  }
  // drifting air: spores, glowing motes, ash, snow, blowing sand
  private makeAir(kind:string){
   if(kind==='none')return;
-  if(PAINTED&&PAINT_IDS.has(this.biome)){
-   const N=260,pos=new Float32Array(N*3),v=new Float32Array(N);
+  const look=PAINTED&&PAINT_IDS.has(this.biome)?AIR[this.biome]:undefined;
+  if(look){
+   const N=look.motes,pos=new Float32Array(N*3),v=new Float32Array(N);
    for(let i=0;i<N;i++){pos[i*3]=(Math.random()-.5)*50;pos[i*3+1]=.3+Math.random()*6;pos[i*3+2]=(Math.random()-.5)*50;v[i]=Math.random();}
    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));
-   this.air=new T.Points(geo,new T.PointsMaterial({map:glowTex('rgba(255,250,225,1)','rgba(255,236,170,.35)'),color:'#fff3cc',size:.2,transparent:true,opacity:.75,depthWrite:false,blending:T.AdditiveBlending}));
-   this.air.frustumCulled=false;this.airV=v;this.group.add(this.air);this.makeLeaves();return;
+   this.air=new T.Points(geo,new T.PointsMaterial({map:glowTex(look.inner,look.outer),color:look.color,size:look.size,transparent:true,opacity:look.opacity,depthWrite:false,blending:T.AdditiveBlending}));
+   this.air.frustumCulled=false;this.airV=v;this.group.add(this.air);this.makeLeaves(look);return;
   }
   const N=kind==='snow'?900:kind==='sand'?700:500,pos=new Float32Array(N*3),v=new Float32Array(N);
   for(let i=0;i<N;i++){pos[i*3]=(Math.random()-.5)*50;pos[i*3+1]=Math.random()*12;pos[i*3+2]=(Math.random()-.5)*50;v[i]=Math.random();}
@@ -776,18 +787,23 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
   for(const p of this.portalLook.values()){if(p.shown!==p.want){p.shown=p.want>p.shown?Math.min(p.want,p.shown+dt/1.5):Math.max(p.want,p.shown-dt/.6);this.portalPose(p);}if(p.g.visible){p.shards.rotation.y+=dt*.6;p.shards.position.y=Math.sin(t*1.4)*.12;}}
   if(this.air&&this.airV){const p=this.air.geometry.attributes.position as T.BufferAttribute,a=p.array as Float32Array,k=this.airKind;
    for(let i=0;i<this.airV.length;i++){const v=this.airV[i];let x=a[i*3],y=a[i*3+1],z=a[i*3+2];
-    if(this.leaves){y+=Math.sin(t*.8+v*9)*dt*.18;x+=(WIND_DIR.x*.35+Math.cos(t*.6+v*7)*.15)*dt;z+=(WIND_DIR.z*.35+Math.sin(t*.5+v*5)*.12)*dt;if(y>6.3)y=.3;}
+    if(this.leaves){const L=this.leaves.look;y+=(Math.sin(t*.8+v*9)*.18+L.rise*(.5+v))*dt;x+=(WIND_DIR.x*L.drift+Math.cos(t*.6+v*7)*.15)*dt;z+=(WIND_DIR.z*L.drift+Math.sin(t*.5+v*5)*.12)*dt;if(y>6.3)y=.3;}
     else if(k==='snow'){y-=dt*(.8+v*.8);x+=Math.sin(t*.7+v*9)*dt*.4;}else if(k==='ash'){y-=dt*(.3+v*.4);x+=dt*.3;}else if(k==='sand'){x+=dt*(4+v*5);y+=Math.sin(t*2+v*7)*dt*.3;}else{y+=Math.sin(t*.8+v*9)*dt*.25;x+=Math.cos(t*.6+v*7)*dt*.25;}
     if(y<0)y+=12;if(y>12)y-=12;if(x-focus.x>25)x-=50;if(x-focus.x<-25)x+=50;if(z-focus.z>25)z-=50;if(z-focus.z<-25)z+=50;a[i*3]=x;a[i*3+1]=y;a[i*3+2]=z;}
    p.needsUpdate=true;}
   this.windT.value=t;
-  if(this.leaves){const {mesh,p}=this.leaves,m4=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),v=new T.Vector3(),one=new T.Vector3(1,1,1);
-   for(let i=0;i<mesh.count;i++){const o=i*6,ph=p[o+3],fl=p[o+5];
+  if(this.leaves){const {mesh,p,look}=this.leaves,m4=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),v=new T.Vector3(),one=new T.Vector3(1,1,1),sc=new T.Vector3();
+   const near=(x:number,z:number)=>Math.abs(x-focus.x)<=20&&Math.abs(z-focus.z)<=20;
+   for(let i=0;i<mesh.count;i++){const o=i*7,ph=p[o+3],fl=p[o+5];
+    // lying on the ground: flat, still, shrinking away in its last half second; then (-1) it starts again above
+    if(p[o+6]>0&&near(p[o],p[o+2])){p[o+6]-=dt;if(p[o+6]>0){e.set(-Math.PI/2,0,ph);q.setFromEuler(e);const k=Math.min(1,p[o+6]/.5);m4.compose(v.set(p[o],p[o+1],p[o+2]),q,sc.set(k,k,k));mesh.setMatrixAt(i,m4);continue;}p[o+6]=-1;}
     p[o+1]-=dt*p[o+4]*(.8+.4*Math.sin(t*2.2+ph));
-    p[o]+=(WIND_DIR.x*.9+Math.sin(t*1.3+ph)*.55)*dt;p[o+2]+=(WIND_DIR.z*.9+Math.cos(t*1.1+ph*1.7)*.45)*dt;
-    const dx=p[o]-focus.x,dz=p[o+2]-focus.z;
+    p[o]+=(WIND_DIR.x*look.push+Math.sin(t*1.3+ph)*.55)*dt;p[o+2]+=(WIND_DIR.z*look.push+Math.cos(t*1.1+ph*1.7)*.45)*dt;
+    const ground=this.heightAt(p[o],p[o+2])+.03,far=!near(p[o],p[o+2]);
+    // landed: rests a while where the region lets leaves lie
+    if(p[o+1]<ground&&look.rest&&p[o+6]===0&&!far){p[o+1]=ground;p[o+6]=look.rest*(.5+Math.random());i--;continue;}
     // landed, or left the hero's surroundings: start again above, somewhere upwind
-    if(p[o+1]<this.heightAt(p[o],p[o+2])+.03||Math.abs(dx)>20||Math.abs(dz)>20){p[o]=focus.x+(Math.random()-.5)*34-WIND_DIR.x*4;p[o+2]=focus.z+(Math.random()-.5)*34-WIND_DIR.z*4;p[o+1]=3.5+Math.random()*4;}
+    if(p[o+1]<ground||far||p[o+6]!==0){p[o+6]=0;p[o]=focus.x+(Math.random()-.5)*34-WIND_DIR.x*4;p[o+2]=focus.z+(Math.random()-.5)*34-WIND_DIR.z*4;p[o+1]=3.5+Math.random()*4;}
     const sp=t*(1.6+fl*2.2)+ph;e.set(sp*1.7,sp,Math.sin(sp*1.3)*1.2);q.setFromEuler(e);m4.compose(v.set(p[o],p[o+1],p[o+2]),q,one);mesh.setMatrixAt(i,m4);}
    mesh.instanceMatrix.needsUpdate=true;}
   this.moon.target.position.copy(focus);this.moon.position.set(focus.x+this.sunOff.x,this.sunOff.y,focus.z+this.sunOff.z);
