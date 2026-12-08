@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 07/12/2026 (Profundezas etapa 1 aprovada; câmera orbital feita). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 08/12/2026 (câmera orbital aprovada; Profundezas etapa 2, relevo, aguarda avaliação). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -25,15 +25,7 @@ Atualizado em 07/12/2026 (Profundezas etapa 1 aprovada; câmera orbital feita). 
   - portais que só aparecem quando a seta-guia aponta;
   - celular: segurar Atacar e sem zoom;
   - Carga do Guerreiro na hora;
-  - classes:
-
-    | Classe | Perfil |
-    |---|---|
-    | Guerreiro | tanque: vida 180, defesa 35%, menos dano |
-    | Caçador | crítico 25% ×2, +35% de dano levado de perto |
-    | Domador | frágil: vida 72, recebe +15% |
-    | Astral | crítico 8% |
-
+  - classes: Guerreiro tanque (vida 180, defesa 35%), Caçador crítico 25% ×2, Domador frágil (vida 72), Astral crítico 8%;
   - fera do Domador com vida própria (cai por 12 s e volta com 60%);
   - criaturas compartilhadas no coop.
 - **Limite aberto:** na sala, o jogo dono das criaturas não vê a fera dos outros jogadores.
@@ -51,13 +43,13 @@ Atualizado em 07/12/2026 (Profundezas etapa 1 aprovada; câmera orbital feita). 
   4. vento, esporos e folhas;
   5. luz e cor (floresta funda e fresca, mas de dia);
   6. celular.
-- **Etapa 1 aprovada em 07/12:** floresta do kit (tipos novos `p_twisted2`, `p_dead2`, `p_shelf`; kit regerado), chão de floresta (`uForest`, máscara com anel e trilhas), monolitos pintados (`paintedArena`), círculo rúnico mais fraco. `PAINT_IDS` liga o estilo por região. Detalhes no `PLAN.md` (05/12).
-- **Câmera orbital (07/12, aguarda playtest), fora da sequência, a pedido:** arrastar com o botão direito gira e inclina, clique no direito é a habilidade, roda e pinça aproximam, dois dedos giram no celular, Home e Opções > "Câmera padrão" voltam ao padrão (que é a vista antiga). Andar segue a câmera. Teste: `camera-orbit.mjs`; gancho `__d3.orbit`. Limite: árvores podem tapar a visão com a câmera baixa.
-- **Próxima, depois da aprovação da câmera:** etapa 2, relevo dentro da floresta (morros e barrancos fora da arena; hoje `paintedMounds` lê só `LAYOUT.mounds` do acampamento).
+- **Etapa 1 aprovada em 07/12:** floresta do kit (`p_twisted2`, `p_dead2`, `p_shelf`), chão de floresta (`uForest`), monolitos pintados (`paintedArena`). `PAINT_IDS` liga o estilo por região.
+- **Câmera orbital aprovada em 08/12** (fora da sequência, a pedido): direito arrastando gira, clique no direito é a habilidade, roda e pinça aproximam, Home volta ao padrão. Teste: `camera-orbit.mjs`; gancho `__d3.orbit`. Ideia futura: árvore transparente quando tapa a câmera baixa.
+- **Etapa 2 (08/12, aguarda avaliação):** seis morros e cristas na mata de fora (`DOMAIN_MOUNDS`, 33–39 m), com samambaias e cogumelos; árvores grandes pulam os morros. Teste: `domain-mounds.mjs <pasta> [base] [gpu]`.
+- **Próxima, depois da aprovação:** etapa 3, levar os morros (e o que mais fizer sentido) para `layouts/domain.json` no editor. Hoje o editor, o `layout.ts` e a rota do `vite.config.ts` só aceitam `camp`.
 - **Fotos:** `region-style.mjs <pasta> domain [base] [gpu] [atual|pintado]`.
 - **Cuidado:** o jogo padrão (sem parâmetro) e o acampamento pintado aprovado não podem mudar. Tire fotos de antes e depois do acampamento (`camp-light.mjs`) para provar.
 - **Lição:** neste estilo, o salto vem da arte (estruturas, vento, relevo, luz e cor), não da qualidade técnica. Kit em `public/assets/3d-new/nature/nature-kit.glb`, tipos `p_*` em `world.ts`.
-- **Ferramentas externas:** `docs/3d-new/FERRAMENTAS-EXTERNAS.md`. O MCP for Blender fica para a etapa dos humanos.
 - **Ainda destoa:** os humanos realistas (herói e pessoas da base). São também o maior custo no celular (cerca de 145 chamadas por quadro). Vai precisar de uma etapa própria.
 
 ## Notebook (preparado em 03/12)
@@ -79,7 +71,6 @@ Atualizado em 07/12/2026 (Profundezas etapa 1 aprovada; câmera orbital feita). 
 - Vento: `camp-wind.mjs` gera mapas do que mudou em 0,8 s (use `&acabamento=1`, senão a resolução muda entre as fotos).
 - Editor: `editor-check.mjs <pasta> [base] [gpu]` grava o `camp.json` e o restaura no fim. Gancho `window.__editor`.
 - Morros: `camp-mounds.mjs <pasta> [base] [gpu]`. Teste colisão andando (o `tp` não passa pela colisão); círculos de colisão precisam se sobrepor.
-- Kit: modelos comprimidos têm geometria em inteiros (`floatGeometry()` antes de aplicar matrizes); as cores por vértice são máscaras de vento, desligadas.
 - Neste estilo, relevo só aparece de cima com cor; árvores em morros precisam ser baixas (câmera a 10,5 m).
 - Coop com dois navegadores: Vite com `COOP3D_STALE=60000`; `COOP3D_LOG=1` registra trocas de dono.
 - Ganchos `window.__d3`: `safe()` cura (nunca `hurt(-N)`), `advance`, `tp`, `spawn`, `goBiome`, `mobs`, `pet`, `cam`, `perf`.

@@ -99,6 +99,9 @@ const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:s
 };
 // regions already drawn in the painted style (?estilo=pintado); the others keep the earlier look
 const PAINT_IDS=new Set<BiomeId>(['camp','domain']);
+// Profundezas: mossy mounds and long ridges in the outer forest (33-39 m), following the curve of the arena and away
+// from the two portal paths, so the inner band (26-31 m) stays free for the creature nests. Moved to a layout file later.
+const DOMAIN_MOUNDS:Mound[]=[{x:35.15,z:4.94,rx:7,rz:3.5,th:1.71,h:2.6,ph:0.4},{x:22.75,z:25.27,rx:5.5,rz:4.2,th:0.838,h:3,ph:1.3},{x:-25.1,z:25.1,rx:7.5,rz:3.6,th:3.927,h:2.8,ph:2.2},{x:-33.67,z:4.73,rx:5,rz:4.5,th:3.002,h:3.2,ph:3.1},{x:-30.11,z:-18.81,rx:6.5,rz:3.4,th:5.271,h:2.5,ph:4.0},{x:26.05,z:-21.85,rx:5.5,rz:4.2,th:5.585,h:3,ph:4.9}];
 const WHITE=new T.Color('#ffffff');
 const INK='#2b241c';   // outline of the painted camp's structures: a warm dark brown, softer than the creatures' black
 // phones draw at 1x on dense screens: a thin outline broke into dots there
@@ -221,7 +224,10 @@ export class World{
   }else if(id==='domain'&&PAINTED){
    // Profundezas do Guardião, painted: a dense, tall forest closing round the guardian's stone circle. Twisted and dead
    // trees among the broadleaves and pines, shelf fungus at their feet, ferns and mushrooms on a mossy floor.
-   const tr=(n:number,kinds:string[],s0:number,s1:number,shelf=0)=>ring(n,27,ARENA*1.12,(x,z)=>{put(kinds[Math.floor(r()*kinds.length)],x,z,s0+r()*(s1-s0),(r()-.5)*.1);col(x,z,.6);
+   this.paintedMounds(place,DOMAIN_MOUNDS,true);
+   // the ring's trees skip the mounds (a full-size tree on a 3 m mound reaches the camera)
+   const onMound=(x:number,z:number)=>this.hillocks.some(m=>this.moundQ(m,x,z)<1.15);
+   const tr=(n:number,kinds:string[],s0:number,s1:number,shelf=0)=>ring(n,27,ARENA*1.12,(x,z)=>{if(onMound(x,z))return;put(kinds[Math.floor(r()*kinds.length)],x,z,s0+r()*(s1-s0),(r()-.5)*.1);col(x,z,.6);
     if(r()<shelf){const a=r()*6.283;put('p_shelf',x+Math.cos(a)*.75,z+Math.sin(a)*.75,.9+r()*.6);}});
    tr(32,['p_tree'],1.1,1.5,.35);tr(24,['p_pine'],1.05,1.45);tr(8,['p_twisted','p_twisted2'],.95,1.35,.4);tr(9,['p_dead','p_dead2'],.9,1.25,.6);
    ring(16,26,ARENA,(x,z)=>{const s=1.1+r()*1.5;put('p_rock',x,z,s,(r()-.5)*.3);if(s>1.4)col(x,z,s*.6);});
@@ -383,9 +389,9 @@ export class World{
  private moundQ(m:Mound,x:number,z:number){const dx=x-m.x,dz=z-m.z,c=Math.cos(m.th),s=Math.sin(m.th),u=(dx*c+dz*s)/m.rx,v=(-dx*s+dz*c)/m.rz,a=Math.atan2(v,u);
   return Math.hypot(u,v)/(1+.12*Math.sin(3*a+m.ph)+.07*Math.sin(5*a+2*m.ph));}
  private moundAt(m:Mound,x:number,z:number){const q=this.moundQ(m,x,z);if(q>=1)return 0;const t=Math.min(1,(1-q)/.45);return m.h*t*t*(3-2*t);}
- private paintedMounds(place:Place){
+ private paintedMounds(place:Place,M:Mound[]=LAYOUT.mounds,forest=false){
   // mounds and ridges: positions from the layout
-  const M=LAYOUT.mounds;this.hillocks=M;
+  this.hillocks=M;
   M.forEach((m,mi)=>{
    // each mound has its own seed, so its trees and stones travel with it when it is moved
    const r=rng(613+mi*101),put=(kind:string,x:number,z:number,s:number)=>{(place[kind]??=[]).push({x,z,s,ry:r()*6.283,tilt:(r()-.5)*.12});};
@@ -406,6 +412,8 @@ export class World{
    const trees=m.rx/m.rz>1.8?2:1+Math.floor(r()*2);for(let i=0;i<trees;i++){const p=top(.4);put(r()<.7?'p_pine':'p_tree',p.x,p.z,.5+r()*.18);}
    {const p=top(.35);put(m.rx/m.rz>1.8?'p_boulder':'p_rock',p.x,p.z,m.rx/m.rz>1.8?.35+r()*.15:1.2+r()*.8);}
    for(let i=0;i<3;i++){const p=top(.7);put('p_bush',p.x,p.z,.8+r()*.5);}
+   // forest mounds: ferns and shelf fungus on the slopes
+   if(forest)for(let i=0;i<5;i++){const p=top(.85);put(i<3?'p_fern':'p_shelf',p.x,p.z,.9+r()*.5);}
   });
  }
  // ground disc as rings (dense where the slope starts) so the hills can bend it
