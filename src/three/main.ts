@@ -1493,10 +1493,13 @@ function frame(){
   $('loading').remove();
   if(q.get('biome')&&BIOMES[q.get('biome') as BiomeId])goBiome(q.get('biome') as BiomeId);
   if(EDITOR){
-   // layout editor of the painted camp: no hero, people or creatures, only the place and the editor's panel
+   // layout editor of a painted region (?editor: the camp; ?editor=domain: the Profundezas): no hero, people or
+   // creatures, only the place and the editor's panel
    document.body.classList.add('editing');hero.root.visible=false;for(const n of npcs)n.char.root.visible=false;npcHidden=true;
+   const region=q.get('editor')==='domain'?'domain':'camp';
+   if(region!=='camp'){goBiome(region);for(const e of enemies)e.dispose();enemies.length=0;habs=[];}
    const {startEditor}=await import('./editor');
-   (window as unknown as {__editor:unknown}).__editor=startEditor({world,camera,canvas:cv,view:(p,t)=>{fixedCam=[p,t];},focus:(x,z)=>{pos.set(x,0,z);}});
+   (window as unknown as {__editor:unknown}).__editor=startEditor({world,camera,canvas:cv,view:(p,t)=>{fixedCam=[p,t];},focus:(x,z)=>{pos.set(x,0,z);}},region);
   }else if(FITTING){const c=q.get('provador') as ClassId;if(CLASSES[c])await change({weapon:CLASSES[c].weapon});enterFitting();}
   else if(TRIAL){const c=q.get('cls') as ClassId;if(CLASSES[c])await change({weapon:CLASSES[c].weapon});enterTrial();}
   else if(q.get('auto')){

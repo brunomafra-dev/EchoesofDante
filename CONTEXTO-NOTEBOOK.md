@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 08/12/2026 (câmera orbital aprovada; Profundezas etapa 2, relevo, aguarda avaliação). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 08/12/2026 (Profundezas etapa 2 aprovada; etapa 3, editor, aguarda avaliação). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -45,8 +45,9 @@ Atualizado em 08/12/2026 (câmera orbital aprovada; Profundezas etapa 2, relevo,
   6. celular.
 - **Etapa 1 aprovada em 07/12:** floresta do kit (`p_twisted2`, `p_dead2`, `p_shelf`), chão de floresta (`uForest`), monolitos pintados (`paintedArena`). `PAINT_IDS` liga o estilo por região.
 - **Câmera orbital aprovada em 08/12** (fora da sequência, a pedido): direito arrastando gira, clique no direito é a habilidade, roda e pinça aproximam, Home volta ao padrão. Teste: `camera-orbit.mjs`; gancho `__d3.orbit`. Ideia futura: árvore transparente quando tapa a câmera baixa.
-- **Etapa 2 (08/12, aguarda avaliação):** seis morros e cristas na mata de fora (`DOMAIN_MOUNDS`, 33–39 m), com samambaias e cogumelos; árvores grandes pulam os morros. Teste: `domain-mounds.mjs <pasta> [base] [gpu]`.
-- **Próxima, depois da aprovação:** etapa 3, levar os morros (e o que mais fizer sentido) para `layouts/domain.json` no editor. Hoje o editor, o `layout.ts` e a rota do `vite.config.ts` só aceitam `camp`.
+- **Etapa 2 aprovada em 08/12:** seis morros e cristas na mata de fora, com samambaias e cogumelos. Teste: `domain-mounds.mjs <pasta> [base] [gpu]`.
+- **Etapa 3 (08/12, aguarda avaliação):** `3d.html?editor=domain` edita `layouts/domain.json` (morros, árvores do anel, pedras, cogumelos). Posições extraídas do jogo; o sorteio do resto continua do mesmo ponto (`rngAt(seed, 607)`), então nada mudou de lugar. Se o usuário salvar no editor, o arquivo muda no PC dele: conferir `git status` e subir. Teste: `editor-domain.mjs <pasta> [base] [gpu]` (restaura o arquivo).
+- **Próxima, depois da aprovação:** etapa 4, vento, esporos e folhas na floresta (`makeAir`, já pintado por `PAINT_IDS`).
 - **Fotos:** `region-style.mjs <pasta> domain [base] [gpu] [atual|pintado]`.
 - **Cuidado:** o jogo padrão (sem parâmetro) e o acampamento pintado aprovado não podem mudar. Tire fotos de antes e depois do acampamento (`camp-light.mjs`) para provar.
 - **Lição:** neste estilo, o salto vem da arte (estruturas, vento, relevo, luz e cor), não da qualidade técnica. Kit em `public/assets/3d-new/nature/nature-kit.glb`, tipos `p_*` em `world.ts`.

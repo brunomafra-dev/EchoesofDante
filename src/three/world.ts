@@ -11,7 +11,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {BIOMES,BIOME_ORDER,type BiomeId} from './biomes';
 import {ink,type SpeciesId} from './creatures';
 import {buildShuttle,buildShelter,buildProps,CAMP,shelterPoint,shuttlePoint,type Service} from './camp';
-import {LAYOUT,propCollider,type Mound} from './layout';
+import {LAYOUT,DOMAIN,propCollider,type Mound,type Prop} from './layout';
 
 // Regions of Dante: scanned ground and nature (Poly Haven, CC0), procedural alien flora,
 // lava, water, ice and dunes, ambient particles, plus the dark ARPG post-processing.
@@ -20,6 +20,8 @@ export interface Collider{x:number;z:number;r:number}
 export interface Habitat{id:number;x:number;z:number;kinds:SpeciesId[]}
 export const ARENA=40;
 const rng=(seed:number)=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+// the same sequence as rng(seed) after n numbers were drawn from it
+const rngAt=(seed:number,n:number)=>rng((seed+Math.imul(n,0x6D2B79F5))|0);
 function glowTex(inner:string,outer:string){
  const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d')!;
  const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,inner);r.addColorStop(.35,outer);r.addColorStop(1,'rgba(0,0,0,0)');
@@ -99,9 +101,6 @@ const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:s
 };
 // regions already drawn in the painted style (?estilo=pintado); the others keep the earlier look
 const PAINT_IDS=new Set<BiomeId>(['camp','domain']);
-// Profundezas: mossy mounds and long ridges in the outer forest (33-39 m), following the curve of the arena and away
-// from the two portal paths, so the inner band (26-31 m) stays free for the creature nests. Moved to a layout file later.
-const DOMAIN_MOUNDS:Mound[]=[{x:35.15,z:4.94,rx:7,rz:3.5,th:1.71,h:2.6,ph:0.4},{x:22.75,z:25.27,rx:5.5,rz:4.2,th:0.838,h:3,ph:1.3},{x:-25.1,z:25.1,rx:7.5,rz:3.6,th:3.927,h:2.8,ph:2.2},{x:-33.67,z:4.73,rx:5,rz:4.5,th:3.002,h:3.2,ph:3.1},{x:-30.11,z:-18.81,rx:6.5,rz:3.4,th:5.271,h:2.5,ph:4.0},{x:26.05,z:-21.85,rx:5.5,rz:4.2,th:5.585,h:3,ph:4.9}];
 const WHITE=new T.Color('#ffffff');
 const INK='#2b241c';   // outline of the painted camp's structures: a warm dark brown, softer than the creatures' black
 // phones draw at 1x on dense screens: a thin outline broke into dots there
@@ -198,7 +197,7 @@ export class World{
   }else this.makeEnv(b.hemi[0],b.bg,b.hemi[1]);
   // only what gives off light glows there (fire, floods), not cloth in the sun
   this.bloom.threshold=pc?1.6:.8;this.bloom.strength=pc?.3:.34;(this.grade.uniforms.paint as {value:number}).value=pc?1:0;this.sunOff.set(pc?-17:-14,pc?20:26,pc?12:10);
-  const r=rng(11+id.length*7),place:Place={};
+  const seed=11+id.length*7,place:Place={};let r=rng(seed);
   const put=(kind:string,x:number,z:number,s:number,tilt=0)=>{(place[kind]??=[]).push({x,z,s,ry:r()*6.283,tilt});};
   this.keepOut=id==='camp'?20:id==='domain'?24:0;
   const ring=(n:number,dMin:number,dMax:number,f:(x:number,z:number,i:number)=>void)=>{for(let i=0;i<n;i++){const a=r()*6.283,d=dMin+r()*(dMax-dMin),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.hypot(x,z)<Math.max(4,this.keepOut))continue;f(x,z,i);}};
@@ -211,7 +210,7 @@ export class World{
   const plants=(n:number,kinds:string[],s0=.7,s1=1.3)=>{let c=this.spot(r,5,ARENA);for(let k=0;k<n;k++){if(k%5===0)c=this.spot(r,5,ARENA*1.05);put(kinds[Math.floor(r()*kinds.length)],c.x+(r()-.5)*4,c.z+(r()-.5)*4,s0+r()*(s1-s0));}};
   if(id==='camp'&&PAINTED){
    // the arranged part comes from the layout (layouts/camp.json, in-game editor); the rest below is scattered
-   for(const p of LAYOUT.props){(place[p.k]??=[]).push({x:p.x,z:p.z,s:p.s,ry:p.ry,tilt:p.t??0});const c=propCollider(p);if(c)col(p.x,p.z,c);}
+   this.layoutProps(place,LAYOUT.props);
    this.paintedMounds(place);
    plants(26,['p_fern','p_plant']);plants(45,['p_flower','p_clover']);plants(12,['p_mush'],.8,1.5);plants(25,['p_pebble'],.7,1.6);
    this.keepOut=13;plants(FINISH?1100:PHONE?240:420,['p_grass'],.8,1.6);this.keepOut=20;
@@ -224,13 +223,11 @@ export class World{
   }else if(id==='domain'&&PAINTED){
    // Profundezas do Guardião, painted: a dense, tall forest closing round the guardian's stone circle. Twisted and dead
    // trees among the broadleaves and pines, shelf fungus at their feet, ferns and mushrooms on a mossy floor.
-   this.paintedMounds(place,DOMAIN_MOUNDS,true);
-   // the ring's trees skip the mounds (a full-size tree on a 3 m mound reaches the camera)
-   const onMound=(x:number,z:number)=>this.hillocks.some(m=>this.moundQ(m,x,z)<1.15);
-   const tr=(n:number,kinds:string[],s0:number,s1:number,shelf=0)=>ring(n,27,ARENA*1.12,(x,z)=>{if(onMound(x,z))return;put(kinds[Math.floor(r()*kinds.length)],x,z,s0+r()*(s1-s0),(r()-.5)*.1);col(x,z,.6);
-    if(r()<shelf){const a=r()*6.283;put('p_shelf',x+Math.cos(a)*.75,z+Math.sin(a)*.75,.9+r()*.6);}});
-   tr(32,['p_tree'],1.1,1.5,.35);tr(24,['p_pine'],1.05,1.45);tr(8,['p_twisted','p_twisted2'],.95,1.35,.4);tr(9,['p_dead','p_dead2'],.9,1.25,.6);
-   ring(16,26,ARENA,(x,z)=>{const s=1.1+r()*1.5;put('p_rock',x,z,s,(r()-.5)*.3);if(s>1.4)col(x,z,s*.6);});
+   // mounds, the ring's trees, rocks and shelf fungus come from the layout (layouts/domain.json, editor ?editor=domain)
+   this.paintedMounds(place,DOMAIN.mounds,true);this.layoutProps(place,DOMAIN.props,1.4);
+   // those used to be drawn here from 607 random numbers: the scatter below goes on from the same point of the
+   // sequence, so the plants, the grass and the arena's stones stay where they were
+   r=rngAt(seed,607);
    plants(70,['p_fern','p_fern','p_plant']);plants(30,['p_mush'],.8,1.6);plants(18,['p_shelf'],.8,1.4);plants(30,['p_clover']);plants(14,['p_flower']);plants(30,['p_pebble'],.7,1.6);plants(40,['p_bush'],.9,1.4);
    this.keepOut=19;plants(FINISH?900:PHONE?200:340,['p_grass'],.8,1.5);this.keepOut=24;
    this.domainArena(r);
@@ -389,6 +386,10 @@ export class World{
  private moundQ(m:Mound,x:number,z:number){const dx=x-m.x,dz=z-m.z,c=Math.cos(m.th),s=Math.sin(m.th),u=(dx*c+dz*s)/m.rx,v=(-dx*s+dz*c)/m.rz,a=Math.atan2(v,u);
   return Math.hypot(u,v)/(1+.12*Math.sin(3*a+m.ph)+.07*Math.sin(5*a+2*m.ph));}
  private moundAt(m:Mound,x:number,z:number){const q=this.moundQ(m,x,z);if(q>=1)return 0;const t=Math.min(1,(1-q)/.45);return m.h*t*t*(3-2*t);}
+ // props placed by hand in a layout file, with what they block (rocks block from rockMin up)
+ private layoutProps(place:Place,props:Prop[],rockMin=1){
+  for(const p of props){(place[p.k]??=[]).push({x:p.x,z:p.z,s:p.s,ry:p.ry,tilt:p.t??0});const c=propCollider(p,rockMin);if(c)this.colliders.push({x:p.x,z:p.z,r:c});}
+ }
  private paintedMounds(place:Place,M:Mound[]=LAYOUT.mounds,forest=false){
   // mounds and ridges: positions from the layout
   this.hillocks=M;

@@ -27,7 +27,7 @@ function layoutSave(server: ViteDevServer) {
   server.middlewares.use(base + '/__layout/', (req, res, next) => {
     if (req.method !== 'POST') return next();
     const name = (req.url ?? '').replace(/^\//, '').split('?')[0];
-    if (!/^camp$/.test(name)) { res.statusCode = 400; return res.end('unknown layout'); }
+    if (!/^(camp|domain)$/.test(name)) { res.statusCode = 400; return res.end('unknown layout'); }
     let body = '';
     req.on('data', (c) => { body += c; if (body.length > 2_000_000) req.destroy(); });
     req.on('end', () => {
