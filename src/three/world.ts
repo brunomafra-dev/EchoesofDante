@@ -38,8 +38,12 @@ const GRADE={
   g=mix(g*vec3(.94,.98,1.04),g*vec3(1.05,1.0,.95),smoothstep(.05,.5,l));
   g=pow(max(g,0.),vec3(1.04))*1.04;
   // painted camp: cool shade, warm light and a firmer contrast around mid grey (this runs before the tone curve)
-  if(paint>.5){float s=smoothstep(.04,.6,l);g*=mix(vec3(.9,.96,1.1),vec3(1.05,1.,.9),s);g=.2*pow(g/.2,vec3(1.1));}
-  vec2 d=vUv-.5;float v=smoothstep(.95,.3,length(d*vec2(1.,.9)));g*=mix(.72,1.,v);g=g*.97+.012;
+  if(paint>1.5){
+   // painted Profundezas: deeper, cooler, blue-green shade, a little less green saturation, warm light where the sun gets
+   // through, and a firmer frame
+   float s=smoothstep(.04,.6,l);g=mix(vec3(l),g,.88);g*=mix(vec3(.84,.95,1.08),vec3(1.07,1.,.86),s);g=.2*pow(g/.2,vec3(1.13));
+  }else if(paint>.5){float s=smoothstep(.04,.6,l);g*=mix(vec3(.9,.96,1.1),vec3(1.05,1.,.9),s);g=.2*pow(g/.2,vec3(1.1));}
+  vec2 d=vUv-.5;float v=smoothstep(.95,.3,length(d*vec2(1.,.9)));g*=mix(paint>1.5?.66:.72,1.,v);g=g*.97+.012;
   g+=(hash(vUv*vec2(1920.,1080.)+time)-.5)*.02;
   gl_FragColor=vec4(max(g,0.),c.a);}`,
 };
@@ -138,6 +142,8 @@ export class World{
  habitats:Habitat[]=[];biome:BiomeId='camp';portals:{pos:T.Vector3;to:BiomeId;dir:1|-1}[]=[];private portalMats:T.ShaderMaterial[]=[];flameSpots:{p:T.Vector3;s:number}[]=[];readonly fire=new T.Vector3(CAMP.fire.x,0,CAMP.fire.z);
  composer!:EffectComposer;private bloom!:UnrealBloomPass;private grade!:ShaderPass;private rp!:RenderPass;
  private group=new T.Group();private gmat:T.MeshStandardMaterial;private texCache=new Map<string,T.Texture>();private token=0;
+ // painted sky: horizon, middle and top (gamma colours); the camp's, or a hazier green-blue over the Profundezas
+ private skyU={hz:{value:new T.Vector3(.78,.88,.94)},mid:{value:new T.Vector3(.58,.77,.92)},top:{value:new T.Vector3(.38,.62,.87)}};
  private glows:{m:T.Mesh;base:number;flick:number}[]=[];private surfaces:T.ShaderMaterial[]=[];
  private air:T.Points|null=null;private airV:Float32Array|null=null;private airKind='none';
  private pmrem:T.PMREMGenerator;private envRT:T.WebGLRenderTarget|null=null;
@@ -176,7 +182,8 @@ export class World{
   // painted camp: a sky that fades from a pale horizon to a deeper blue overhead
   this.sky=new T.Mesh(new T.SphereGeometry(165,32,16),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,
    vertexShader:'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-   fragmentShader:'varying vec3 vD;void main(){float h=clamp(vD.y,0.,1.);vec3 hz=vec3(.78,.88,.94),mid=vec3(.58,.77,.92),top=vec3(.38,.62,.87);vec3 c=mix(hz,mid,smoothstep(0.,.25,h));c=mix(c,top,smoothstep(.25,.8,h));gl_FragColor=vec4(pow(c,vec3(2.2)),1.);}'}));
+   uniforms:this.skyU,
+   fragmentShader:'uniform vec3 hz,mid,top;varying vec3 vD;void main(){float h=clamp(vD.y,0.,1.);vec3 c=mix(hz,mid,smoothstep(0.,.25,h));c=mix(c,top,smoothstep(.25,.8,h));gl_FragColor=vec4(pow(c,vec3(2.2)),1.);}'}));
   this.sky.renderOrder=-1;this.sky.frustumCulled=false;this.sky.visible=false;sc.add(this.sky);
   this.bloom=new UnrealBloomPass(new T.Vector2(size.x,size.y),.34,.5,.8);this.composer.addPass(this.bloom);
   // phones: bloom is the most expensive pass; the grade still runs
@@ -199,14 +206,23 @@ export class World{
   const pc=PAINTED&&PAINT_IDS.has(id);
   this.relief=pc;this.hillocks=[];this.fire.set(CAMP.fire.x,0,CAMP.fire.z);if(this.relief&&this.mask)this.drawMask();this.groundMesh.geometry=this.relief?this.hillGeo():this.flatGeo;
   this.groundMesh.material=pc?this.paintedGround():this.gmat;this.sky.visible=pc;this.groundU.uForest.value=id==='domain'?1:0;
-  if(pc){
+  const forest=pc&&id==='domain';
+  if(forest){
+   // Profundezas (step 5): a deep, cool forest in daylight. Blue-green haze among the trunks hides the far edge, the sky
+   // light is weaker and cooler so the shade under the canopy goes deep, the sun is a little paler and still warm
+   (this.scene.background as T.Color).set('#9fbfc4');fog.color.set('#a7c4bf');fog.density=.0085;
+   this.hemi.color.set('#a9c6d4');this.hemi.groundColor.set('#3d4c2a');this.hemi.intensity=.9;this.moon.color.set('#ffe8bc');this.moon.intensity=3.1;
+   this.makeEnv('#a9c6d4','#a7c4bf','#3d4c2a');this.scene.environmentIntensity=.35;
+   this.skyU.hz.value.set(.655,.769,.749);this.skyU.mid.value.set(.6,.74,.76);this.skyU.top.value.set(.48,.66,.76);
+  }else if(pc){
    (this.scene.background as T.Color).set('#a8d2ee');fog.color.set('#bcd9ea');fog.density=.0035;
    // light and colour (finishing 2): a lower, warmer sun against a weaker, bluer sky, so shade is cool and deep
    this.hemi.color.set('#c4dcf4');this.hemi.groundColor.set('#5c6a34');this.hemi.intensity=1.05;this.moon.color.set('#ffe2b4');this.moon.intensity=3.4;
    this.makeEnv('#c4dcf4','#bcd9ea','#5c6a34');this.scene.environmentIntensity=.4;
+   this.skyU.hz.value.set(.78,.88,.94);this.skyU.mid.value.set(.58,.77,.92);this.skyU.top.value.set(.38,.62,.87);
   }else this.makeEnv(b.hemi[0],b.bg,b.hemi[1]);
   // only what gives off light glows there (fire, floods), not cloth in the sun
-  this.bloom.threshold=pc?1.6:.8;this.bloom.strength=pc?.3:.34;(this.grade.uniforms.paint as {value:number}).value=pc?1:0;this.sunOff.set(pc?-17:-14,pc?20:26,pc?12:10);
+  this.bloom.threshold=pc?1.6:.8;this.bloom.strength=pc?.3:.34;(this.grade.uniforms.paint as {value:number}).value=forest?2:pc?1:0;this.sunOff.set(pc?-17:-14,pc?20:26,pc?12:10);
   const seed=11+id.length*7,place:Place={};let r=rng(seed);
   const put=(kind:string,x:number,z:number,s:number,tilt=0)=>{(place[kind]??=[]).push({x,z,s,ry:r()*6.283,tilt});};
   this.keepOut=id==='camp'?20:id==='domain'?24:0;
@@ -240,7 +256,7 @@ export class World{
    r=rngAt(seed,607);
    plants(70,['p_fern','p_fern','p_plant']);plants(30,['p_mush'],.8,1.6);plants(18,['p_shelf'],.8,1.4);plants(30,['p_clover']);plants(14,['p_flower']);plants(30,['p_pebble'],.7,1.6);plants(40,['p_bush'],.9,1.4);
    this.keepOut=19;plants(FINISH?900:PHONE?200:340,['p_grass'],.8,1.5);this.keepOut=24;
-   this.domainArena(r);
+   this.domainArena(r);this.lightShafts();
    // the forest goes on over the hills (its own seed)
    const r2=rng(911),far=(n:number,kinds:string[],d0:number,d1:number,s0:number,s1:number)=>{for(let i=0;i<n;i++){const a=r2()*6.283,d=d0+r2()*(d1-d0);(place[kinds[Math.floor(r2()*kinds.length)]]??=[]).push({x:Math.cos(a)*d,z:Math.sin(a)*d,s:s0+r2()*(s1-s0),ry:r2()*6.283,tilt:(r2()-.5)*.2});}};
    const fk=PHONE&&!FINISH?.6:1;far(Math.round(240*fk),['p_pine','p_tree','p_tree','p_pine'],ARENA+5,ARENA+65,1.05,1.8);far(Math.round(70*fk),['p_bush'],ARENA+3,ARENA+40,.9,1.6);far(20,['p_boulder','p_rock'],ARENA+6,ARENA+50,.8,1.8);
@@ -396,6 +412,32 @@ export class World{
  private moundQ(m:Mound,x:number,z:number){const dx=x-m.x,dz=z-m.z,c=Math.cos(m.th),s=Math.sin(m.th),u=(dx*c+dz*s)/m.rx,v=(-dx*s+dz*c)/m.rz,a=Math.atan2(v,u);
   return Math.hypot(u,v)/(1+.12*Math.sin(3*a+m.ph)+.07*Math.sin(5*a+2*m.ph));}
  private moundAt(m:Mound,x:number,z:number){const q=this.moundQ(m,x,z);if(q>=1)return 0;const t=Math.min(1,(1-q)/.45);return m.h*t*t*(3-2*t);}
+ // Profundezas: shafts of sunlight slanting down through gaps in the canopy (half as slanted as the sun, or the game
+ // camera sees long streaks), brightest low
+ // and in the middle, with slow dust drifting through. One additive mesh; its own seed, so the scatter is unchanged.
+ private lightShafts(){
+  const r=rng(733),up=new T.Vector3(0,1,0),dir=this.sunOff.clone().normalize().addScaledVector(up,1.2).normalize(),q=new T.Quaternion().setFromUnitVectors(up,dir),geos:T.BufferGeometry[]=[];
+  for(let i=0,tries=0;i<11&&tries<200;tries++){
+   const a=r()*6.283,d=15+r()*24,x=Math.cos(a)*d,z=Math.sin(a)*d;
+   if(Math.abs(x)<4.5&&Math.abs(z)>12)continue;   // not on the paths to the portals
+   const rb=1.3+r()*1.1,L=15+r()*4,g=new T.CylinderGeometry(rb*.6,rb,L,18,1,true).translate(0,L/2,0);
+   const pos=g.attributes.position as T.BufferAttribute,h=new Float32Array(pos.count*2),seed=r();
+   for(let k=0;k<pos.count;k++){h[k*2]=pos.getY(k)/L;h[k*2+1]=seed;}
+   g.setAttribute('aH',new T.BufferAttribute(h,2));g.deleteAttribute('uv');
+   g.applyQuaternion(q).translate(x,this.heightAt(x,z)-.3,z);geos.push(g);i++;
+  }
+  const geo=mergeGeometries(geos,false);if(!geo)return;
+  const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
+   uniforms:{uT:{value:0},uC:{value:new T.Color('#ffe9b8')}},
+   vertexShader:'attribute vec2 aH;varying vec2 vH;varying vec3 vN,vV,vW;void main(){vH=aH;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normalize(mat3(modelMatrix)*normal);vV=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}',
+   fragmentShader:`uniform float uT;uniform vec3 uC;varying vec2 vH;varying vec3 vN,vV,vW;
+void main(){float edge=pow(abs(dot(normalize(vN),normalize(vV))),2.5);
+ float h=vH.x,vert=smoothstep(0.,.14,h)*(1.-smoothstep(.4,1.,h));
+ float dust=.72+.28*sin(vW.y*1.7+vW.x*.9-uT*.5+vH.y*6.)*sin(vW.z*1.3-uT*.35+vH.y*3.);
+ float a=edge*vert*dust*.6*(.75+.25*sin(uT*.3+vH.y*6.28));
+ gl_FragColor=vec4(uC*a,1.);}`});
+  const m=new T.Mesh(geo,mat);m.renderOrder=5;m.frustumCulled=false;this.group.add(m);this.surfaces.push(mat);
+ }
  // props placed by hand in a layout file, with what they block (rocks block from rockMin up)
  private layoutProps(place:Place,props:Prop[],rockMin=1){
   for(const p of props){(place[p.k]??=[]).push({x:p.x,z:p.z,s:p.s,ry:p.ry,tilt:p.t??0});const c=propCollider(p,rockMin);if(c)this.colliders.push({x:p.x,z:p.z,r:c});}
@@ -476,7 +518,7 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
  grass=mix(grass,lin(vec3(.22,.37,.18)),smoothstep(.6,.85,1.-mid)*.4);
  grass*=.9+.1*fine+.06*tuft;
  // forest floor: deeper, cooler moss with drifts of fallen leaves
- grass*=mix(vec3(1.),vec3(.64,.76,.66),uForest);
+ grass*=mix(vec3(1.),vec3(.58,.7,.64),uForest);
  vec3 litter=mix(lin(vec3(.52,.38,.2)),lin(vec3(.4,.27,.15)),fine)*(.9+.1*tuft);
  grass=mix(grass,litter,smoothstep(.5,.7,fbm(wp*.3+3.))*.7*uForest);
  float m=texture2D(uMask,vec2(wp.x/300.+.5,.5-wp.y/300.)).r,edge=m+(fbm(wp*.7)-.5)*.32;
@@ -495,6 +537,9 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
  col=mix(col,lin(vec3(.62,.75,.30)),smoothstep(.6,2.2,hy)*(1.-steep)*.45);
  col*=1.-.3*smoothstep(.98,.85,up)*(1.-smoothstep(0.,.9,hy));
  col=mix(col,bank,steep*smoothstep(.05,.35,hy));
+ // Profundezas: the canopy's dappled, cooler shade over the forest floor; the arena's clearing stays in the sun
+ float canopy=smoothstep(22.,30.,length(wp))*uForest,dap=smoothstep(.38,.62,fbm(wp*.16+vec2(7.,2.)));
+ col*=mix(vec3(1.),mix(vec3(.55,.6,.64),vec3(.96),dap),canopy);
  diffuseColor.rgb*=col;`);
   };
   mat.customProgramCacheKey=()=>'painted-ground';
