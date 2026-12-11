@@ -1,4 +1,4 @@
-# Mundo contínuo (proposta de 11/12/2026, aguarda aprovação)
+# Mundo contínuo (proposta de 11/12/2026; fase 0 feita, aguarda avaliação)
 
 Pedido do usuário: cada região parece "um círculo fechado, como um ringue". Ele quer a sensação de continuidade do World of Warcraft e escolheu **mundo contínuo, sem portais**.
 
@@ -27,6 +27,14 @@ Pedido do usuário: cada região parece "um círculo fechado, como um ringue". E
 4. **As outras regiões,** uma a uma, com as faixas de transição entre biomas. O Siroco entra aqui, **refeito menos "desenhado"**: sem contorno preto nas plantas e nos ossos, cores mais terrosas e formas menos infantis, no nível do acampamento e das Profundezas.
 5. **Celular:** distância de carga menor, zonas vizinhas mais leves e medida no aparelho.
 
+## Estado
+- **Fase 0 feita em 11/12** (pedido: "pode começar a fase 0, segue o atlas atual"), atrás de `?mundo`. Aguarda a avaliação do usuário. Detalhes e medidas em [PLAN.md](PLAN.md).
+  - `src/three/worldmap.ts`: posição das zonas pelo Atlas (`ATLAS_AT`, 0,55 m por unidade; as Profundezas ficam a uns 210 m do acampamento), trilhas entre vizinhas da jornada (curva saindo pelo portão norte de uma e entrando pelo sul da outra, 12 m de largura), terra andável (discos + trilhas) e colinas em volta dela.
+  - `world.ts`: as zonas ligadas são montadas uma vez, cada uma no seu grupo e nas suas coordenadas; a zona do herói fica na origem (origem flutuante: `enter()` devolve o deslocamento, `main.ts` move herói e companheiro). Um chão único em grade cobre o mundo; a máscara de terra batida, o tipo de chão (musgo da floresta) e a luz misturam-se pela distância às zonas. Vegetação própria ao longo da trilha, do acampamento à floresta.
+  - `main.ts`: `crossTo()` troca de zona no meio da trilha sem tela de carregamento (criaturas, locais de missão, marcadores e música da zona nova); a seta do guia aponta "Trilha" para a zona vizinha; trilha para zona ainda fechada segura o herói na borda.
+- **Limites conhecidos da fase 0:** as criaturas só existem na zona atual (as da outra aparecem ao cruzar); a luz de ambiente (PMREM) troca no ponto de cruzamento; coop sem tratamento de zona; borda ainda é o anel de colinas fora das trilhas.
+- **Frente separada pedida pelo usuário:** a música e os efeitos sonoros de hoje estão "muito ruins". Não entrou nesta fase; fica como frente própria de áudio, a combinar.
+
 ## Riscos e cuidados
 - **Custo:** duas zonas na tela pesam mais que uma. O protótipo mede isso antes de qualquer coisa.
 - **Coop:** é a parte mais delicada (dono por zona, criaturas na fronteira). Ela fica para depois do mundo andar sozinho.
@@ -34,6 +42,6 @@ Pedido do usuário: cada região parece "um círculo fechado, como um ringue". E
 - Os personagens e o progresso salvos continuam valendo: a região salva vira a zona onde o herói reaparece.
 
 ## Decisões em aberto
-- Ordem das zonas no mapa: seguir o Atlas atual ou redesenhar.
+- Ordem das zonas no mapa: **decidido, segue o Atlas atual** (11/12).
 - Tamanho das zonas: manter os 80 m andáveis ou crescer junto com a mudança.
 - O que fecha cada passagem até o chefe cair.

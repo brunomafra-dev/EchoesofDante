@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 11/12/2026 (mundo contínuo proposto; Siroco pintado reprovado). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 11/12/2026 (mundo contínuo: fase 0 entregue, aguarda avaliação; Siroco pintado reprovado). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -30,9 +30,11 @@ Atualizado em 11/12/2026 (mundo contínuo proposto; Siroco pintado reprovado). E
   - criaturas compartilhadas no coop.
 - **Limite aberto:** na sala, o jogo dono das criaturas não vê a fera dos outros jogadores.
 
-## Próximo passo combinado: mundo contínuo (proposta, aguarda aprovação)
-- **Pedido de 11/12:** o mundo parece um "ringue" (disco de 80 m com anel de colinas); o usuário quer a continuidade do WoW e escolheu **mundo contínuo, sem portais**. Plano por fases em `docs/3d-new/WORLD_PLAN.md`; a fase 0 é um protótipo ligando o acampamento às Profundezas por uma trilha (atrás de `?mundo`). Não implemente antes de ele aprovar.
-- **Gosto do usuário (11/12):** gostou do acampamento e das Profundezas pintados e das regiões no visual atual, menos a Caldeira. Achou o Siroco pintado "desenhado, infantil" (cactos e ossos com contorno preto, cores fortes): não aprovado, parado atrás de `?estilo=pintado`, a refazer mais sóbrio dentro do mundo contínuo.
+## Próximo passo combinado: mundo contínuo (`docs/3d-new/WORLD_PLAN.md`)
+- **Pedido de 11/12:** o mundo parecia um "ringue"; o usuário quer a continuidade do WoW ("um WOW adaptado ao nosso mundo"), **sem portais**, seguindo o Atlas atual.
+- **Fase 0 entregue em 11/12, aguarda avaliação** (`3d.html?mundo`): acampamento e Profundezas no mesmo mundo, ligados por uma trilha de ~200 m. Origem flutuante (`world.enter`, `main.crossTo`), geometria em `src/three/worldmap.ts`. Próximo: esperar a avaliação; depois a fase 1 (sistema de zonas) do WORLD_PLAN.
+- **Frente pedida, sem data:** música e efeitos sonoros de hoje estão "muito ruins" para o usuário. Não mexido ainda.
+- **Gosto do usuário (11/12):** gostou do acampamento e das Profundezas pintados e das regiões no visual atual, menos a Caldeira. Achou o Siroco pintado "desenhado, infantil" (contorno preto, cores fortes): parado atrás de `?estilo=pintado`, a refazer mais sóbrio na fase 4.
 - **Fechados e aprovados** (`?estilo=pintado`; números no `PLAN.md`): acampamento de vitrine (04/12) e Profundezas do Guardião (11/12). `PAINT_IDS` liga o estilo por região (`dunes` está lá, mas reprovado). Receita por região: natureza e estruturas, relevo, editor, vento e ar, luz e cor, celular.
 - **Câmera orbital aprovada em 08/12.** Ideia futura: árvore transparente quando tapa a câmera baixa.
 - Se o usuário salvar num editor, confira o `git status` e suba.
@@ -62,6 +64,7 @@ Atualizado em 11/12/2026 (mundo contínuo proposto; Siroco pintado reprovado). E
 - Morros: `camp-mounds.mjs <pasta> [base] [gpu]`. Teste colisão andando (o `tp` não passa pela colisão); círculos de colisão precisam se sobrepor.
 - Neste estilo, relevo só aparece de cima com cor; árvores em morros precisam ser baixas (câmera a 10,5 m).
 - Coop com dois navegadores: Vite com `COOP3D_STALE=60000`; `COOP3D_LOG=1` registra trocas de dono.
-- Ganchos `window.__d3`: `safe()` cura (nunca `hurt(-N)`), `advance`, `tp`, `spawn`, `goBiome`, `mobs`, `pet`, `cam`, `perf`.
+- Ganchos `window.__d3`: `safe()` cura (nunca `hurt(-N)`), `advance`, `tp`, `spawn`, `goBiome`, `mobs`, `pet`, `cam`, `perf`, `world` (`trailAt`, `walkable`, `lockTrail`).
+- Mundo contínuo: `world-walk.mjs [base] [gpu] [celular=1]` atravessa andando e volta; `world-cost.mjs` compara custo com as regiões separadas; `world-portal.mjs`, `world-lock.mjs`. Compare o modo antigo com o commit anterior num `git worktree` servido na porta 5212. Em coordenadas grandes, ruído de shader precisa de hash inteiro (o de `sin` faz blocos, o de ponto flutuante faz emendas).
 - Regressões: `portal-flow`, `hud-click`, `touch-hold`, `warrior-q`, `roles`, `beast`, `sprint-coop-mobs*`, `relay-mobs`, `sprint-gear-5211`.
 - Deploy no Vercel: `api.github.com/repos/brunomafra-dev/EchoesofDante/commits/<sha>/status`.

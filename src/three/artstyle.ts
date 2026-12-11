@@ -7,6 +7,8 @@ export const FINISH=QS.has('acabamento');
 export const FINISH_PLAY=QS.get('acabamento')==='jogavel';
 // ?editor: the layout editor of the painted camp (always painted)
 export const EDITOR=QS.has('editor');
-export const PAINTED=QS.get('estilo')==='pintado'||FINISH||EDITOR;
+// ?mundo: the continuous world (docs/3d-new/WORLD_PLAN.md, phase 0): the camp and the Profundezas joined by a trail, painted
+export const MUNDO=QS.has('mundo');
+export const PAINTED=QS.get('estilo')==='pintado'||FINISH||EDITOR||MUNDO;
 // phones (coarse pointer), or ?celular to see the phone version on a computer: the painted camp is lightened
 export const PHONE=QS.has('celular')||(typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches);

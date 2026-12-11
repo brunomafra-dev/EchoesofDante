@@ -1,6 +1,6 @@
 # Passagem do projeto: Echoes of Dante (3D novo)
 
-Escrito em 27/11/2026, na troca do Claude Code para o Antigravity. Serve para o próximo agente continuar sem perder o fio. Leia este arquivo, depois `AGENTS.md`, [PLAN.md](PLAN.md) e, para o mundo contínuo (proposto em 11/12), [WORLD_PLAN.md](WORLD_PLAN.md). Na dúvida, o código e o histórico do Git valem mais que este texto.
+Escrito em 27/11/2026, na troca do Claude Code para o Antigravity. Serve para o próximo agente continuar sem perder o fio. Leia este arquivo, depois `AGENTS.md`, [PLAN.md](PLAN.md) e, para o mundo contínuo (proposto em 11/12; fase 0 em `3d.html?mundo`), [WORLD_PLAN.md](WORLD_PLAN.md). Na dúvida, o código e o histórico do Git valem mais que este texto.
 
 ## 1. O que é o projeto
 
