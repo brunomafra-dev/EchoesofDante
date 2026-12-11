@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 11/12/2026 (Profundezas etapas 1 a 5 aprovadas; etapa 6, celular, aguarda avaliação). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 11/12/2026 (Profundezas pintadas fechadas; próxima região em discussão). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -30,26 +30,20 @@ Atualizado em 11/12/2026 (Profundezas etapas 1 a 5 aprovadas; etapa 6, celular, 
   - criaturas compartilhadas no coop.
 - **Limite aberto:** na sala, o jogo dono das criaturas não vê a fera dos outros jogadores.
 
-## Próximo passo combinado: Profundezas do Guardião no estilo pintado
-- **Acampamento de vitrine: fechado e aprovado em 04/12** (`?estilo=pintado`):
-  - natureza do kit, chão por shader, estruturas pintadas e relevo;
-  - editor de layout (`?editor`, `layouts/camp.json`);
-  - vento, luz e cor e celular (`PHONE`, `mergeStatic`).
-  - Histórico e números no `PLAN.md` (04/12).
-- **Agora: Profundezas do Guardião (`domain`)**, a floresta funda com a arena do Warden. Mesma receita, **uma etapa por vez, com aprovação do usuário entre elas**:
-  1. natureza do kit e chão pintado, mais a arena repintada no estilo. Sem mudar colisões, ninhos e portais;
-  2. relevo fora da arena;
-  3. layout no editor (`layouts/domain.json`);
-  4. vento, esporos e folhas;
-  5. luz e cor (floresta funda e fresca, mas de dia);
+## Próximo passo combinado: próxima região no estilo pintado
+- **Fechados e aprovados** (`?estilo=pintado`; histórico e números no `PLAN.md`):
+  - acampamento de vitrine (04/12);
+  - Profundezas do Guardião (`domain`), em 11/12. Peças: kit (`p_twisted2`, `p_dead2`, `p_shelf`), chão `uForest`, `paintedArena`, morros, `layouts/domain.json` (`?editor=domain`), `AIR`, luz `forest`/`skyU`/`lightShafts`, celular `LITE`. `PAINT_IDS` liga o estilo por região.
+- **Receita por região, uma etapa por vez, com aprovação entre elas:**
+  1. natureza e chão pintados, mais as estruturas da região no estilo, sem mudar colisões, ninhos e portais;
+  2. relevo;
+  3. layout no editor;
+  4. vento e ar;
+  5. luz e cor;
   6. celular.
-- **Etapa 1 aprovada em 07/12:** floresta do kit (`p_twisted2`, `p_dead2`, `p_shelf`), chão de floresta (`uForest`), monolitos pintados (`paintedArena`). `PAINT_IDS` liga o estilo por região.
-- **Câmera orbital aprovada em 08/12** (fora da sequência, a pedido): direito arrastando gira, clique no direito é a habilidade, roda e pinça aproximam, Home volta ao padrão. Teste: `camera-orbit.mjs`; gancho `__d3.orbit`. Ideia futura: árvore transparente quando tapa a câmera baixa.
-- **Etapas 2 e 3 aprovadas em 08/12:** seis morros na mata de fora; `3d.html?editor=domain` edita `layouts/domain.json` (morros, árvores do anel, pedras, cogumelos). O sorteio depois deles continua do mesmo ponto (`rngAt(seed, 607)`). Se o usuário salvar no editor, conferir `git status` e subir. Testes: `domain-mounds.mjs`, `editor-domain.mjs` (restaura o arquivo).
-- **Etapa 4 aprovada em 08/12:** `AIR` em `world.ts`, ar pintado por região (esporos subindo, folhas que deitam no chão). Teste: `domain-air.mjs`.
-- **Etapa 5 aprovada em 11/12:** luz própria em `setBiome` (`forest`), céu por uniforme (`skyU`), `GRADE` `paint` = 2, sombra salpicada e fachos de sol (`lightShafts`). Teste: `domain-light.mjs`.
-- **Etapa 6 (11/12, aguarda avaliação):** celular. `LITE` (= `PHONE` e sem modo foto) em `world.ts`, só nas Profundezas: cogumelos e fungos de prateleira simplificados (`SimplifyModifier`, 1/3 dos triângulos), metade dos cogumelos soltos, floresta distante 45% e sem sombra, arbustos sem sombra, 7 fachos em vez de 11, metade das folhas e esporos. O acampamento não muda. Teste: `domain-phone.mjs <pasta> [base] [gpu] [atual|pintado]`.
-- **Depois da aprovação:** fechar as Profundezas e combinar a próxima região (ou a etapa dos humanos).
+- **Câmera orbital aprovada em 08/12.** Ideia futura: árvore transparente quando tapa a câmera baixa.
+- **Próxima (proposta em 11/12, aguarda o usuário escolher):** Bacia do Siroco (`dunes`, chefe Soterrado), terceira na ordem da jornada. O kit não tem plantas de deserto; usar árvores mortas e retorcidas, pedras, seixos e capim seco do kit, e procurar plantas de deserto CC0 no mesmo estilo (licença conferida, crédito registrado). A alternativa é a etapa dos humanos.
+- Se o usuário salvar num editor, confira o `git status` e suba.
 - **Fotos:** `region-style.mjs <pasta> domain [base] [gpu] [atual|pintado]`.
 - **Cuidado:** o jogo padrão (sem parâmetro) e o acampamento pintado aprovado não podem mudar. Tire fotos de antes e depois do acampamento (`camp-light.mjs`) para provar.
 - **Lição:** neste estilo, o salto vem da arte (estruturas, vento, relevo, luz e cor), não da qualidade técnica. Kit em `public/assets/3d-new/nature/nature-kit.glb`, tipos `p_*` em `world.ts`.

@@ -392,4 +392,4 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - Testado e descartado: lotes de 80 m para a floresta distante (menos chamadas, mas a tela desenhava mais triângulos).
   - **QA técnico (Intel em Vulkan, celular simulado):** arena 299 chamadas com sombra e 138 sem, 0,68 milhão de triângulos (0,34 sem sombra); mata 254/119, 0,46; morro 366/182, 0,63; portal 270/130, 0,49; render de 5 a 8 ms. Agora iguais às atuais ou abaixo, salvo o portal (+31 chamadas, com 22% menos triângulos). Acampamento pintado no celular idêntico ao aprovado (fogueira 413/244, 1,06 milhão); luz das Profundezas no PC igual (diferença de 1 ponto, ar aleatório); portais, HUD, toque (0 falhas), build, sem erros de página.
   - **Limites:** um celular de verdade não foi medido. A árvore que tapa a câmera baixa continua (ideia futura). O que mais custa no celular segue sendo o passe de sombra e as pessoas (etapa dos humanos).
-  - **Aprovação humana:** pendente.
+  - **Aprovação humana:** aprovada em 11/12 ("aprovado"). Profundezas pintadas fechadas (etapas 1 a 6).
