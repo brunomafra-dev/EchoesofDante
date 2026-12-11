@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 11/12/2026 (Profundezas pintadas fechadas; próxima região em discussão). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 11/12/2026 (Siroco pintado, etapa 1, aguarda avaliação). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -30,7 +30,7 @@ Atualizado em 11/12/2026 (Profundezas pintadas fechadas; próxima região em dis
   - criaturas compartilhadas no coop.
 - **Limite aberto:** na sala, o jogo dono das criaturas não vê a fera dos outros jogadores.
 
-## Próximo passo combinado: próxima região no estilo pintado
+## Próximo passo combinado: Bacia do Siroco no estilo pintado
 - **Fechados e aprovados** (`?estilo=pintado`; histórico e números no `PLAN.md`):
   - acampamento de vitrine (04/12);
   - Profundezas do Guardião (`domain`), em 11/12. Peças: kit (`p_twisted2`, `p_dead2`, `p_shelf`), chão `uForest`, `paintedArena`, morros, `layouts/domain.json` (`?editor=domain`), `AIR`, luz `forest`/`skyU`/`lightShafts`, celular `LITE`. `PAINT_IDS` liga o estilo por região.
@@ -42,7 +42,8 @@ Atualizado em 11/12/2026 (Profundezas pintadas fechadas; próxima região em dis
   5. luz e cor;
   6. celular.
 - **Câmera orbital aprovada em 08/12.** Ideia futura: árvore transparente quando tapa a câmera baixa.
-- **Próxima (proposta em 11/12, aguarda o usuário escolher):** Bacia do Siroco (`dunes`, chefe Soterrado), terceira na ordem da jornada. O kit não tem plantas de deserto; usar árvores mortas e retorcidas, pedras, seixos e capim seco do kit, e procurar plantas de deserto CC0 no mesmo estilo (licença conferida, crédito registrado). A alternativa é a etapa dos humanos.
+- **Agora: Bacia do Siroco (`dunes`, chefe Soterrado).** Etapa 1 (11/12, aguarda avaliação): chão `uDesert` (areia, barro rachado em `cells`, arenito nas encostas), kit seco (`d_*`, cores por `re`, pedra `rocks-desert.webp`), cactos e costelas desenhados em `src/three/desert.ts`. A costela maior fica no ponto da missão (13, −11). Testes: `region-style.mjs <pasta> dunes`, `dunes-walk.mjs`, `dunes-ribs-shot.mjs`.
+- **Próximas no Siroco:** 2, dunas e o morro da missão "encosta norte" (−14, −18); 3, editor; 4, areia soprada pintada; 5, luz de deserto (hoje a areia parece estourada); 6, celular.
 - Se o usuário salvar num editor, confira o `git status` e suba.
 - **Fotos:** `region-style.mjs <pasta> domain [base] [gpu] [atual|pintado]`.
 - **Cuidado:** o jogo padrão (sem parâmetro) e o acampamento pintado aprovado não podem mudar. Tire fotos de antes e depois do acampamento (`camp-light.mjs`) para provar.

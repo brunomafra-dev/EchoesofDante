@@ -16,4 +16,5 @@ Tree Small 02 by Rico Cilliers (https://polyhaven.com/a/tree_small_02, CC0), red
 
 ## Stylized nature (Quaternius, CC0) — `nature/nature-kit.glb`
 Stylized Nature MegaKit by Quaternius (https://quaternius.com/packs/stylizednaturemegakit.html), free Standard version, CC0 1.0 (License_Standard.txt in the pack). 44 of its models (trees, pines, twisted and dead trees, bushes, ferns, plants, clover, grass, flowers, mushroom, rocks, pebbles, path stones) packed in one file with shared textures resized to 1024/512 px WebP and meshopt geometry, by `scripts/asset-tools/3d-new/stylized-kit/`. Used by the painted camp test (`3d.html?estilo=pintado`).
+`nature/rocks-desert.webp`: the same pack's `Rocks_Desert_Diffuse.png` (CC0 1.0), resized to 1024 px WebP; desert rock in the painted Bacia do Siroco. The Siroco's cacti and ribcages are drawn in code (`src/three/desert.ts`), no outside art.
 

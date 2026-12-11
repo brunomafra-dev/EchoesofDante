@@ -12,6 +12,7 @@ import {BIOMES,BIOME_ORDER,type BiomeId} from './biomes';
 import {ink,type SpeciesId} from './creatures';
 import {buildShuttle,buildShelter,buildProps,CAMP,shelterPoint,shuttlePoint,type Service} from './camp';
 import {LAYOUT,DOMAIN,propCollider,type Mound,type Prop} from './layout';
+import {columnCactus,barrelCactus,pearCactus,ribcage} from './desert';
 
 // Regions of Dante: scanned ground and nature (Poly Haven, CC0), procedural alien flora,
 // lava, water, ice and dunes, ambient particles, plus the dark ARPG post-processing.
@@ -71,7 +72,9 @@ const LITE=PHONE&&!FINISH;
 // ?estilo=pintado: the arrival camp in the stylized painted direction chosen on 03/12 (test only, the default is unchanged)
 import {PAINTED,FINISH,FINISH_PLAY,PHONE} from './artstyle';
 export {PAINTED,FINISH,FINISH_PLAY};
-const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:string[];own?:boolean}>={
+// re: a kit material in other colours (by material name); map: another texture for every material of the kind
+type Recolor={c:string;k?:number;g?:number};
+const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:string[];own?:boolean;re?:Record<string,Recolor>;map?:string}>={
  tree_a:{file:'dead_quiver_trunk',size:5.8,by:'h'},tree_b:{file:'dead_quiver_trunk',size:4.2,by:'h'},alive_a:{file:'quiver_tree_01',size:6,by:'h'},alive_b:{file:'quiver_tree_02',size:4.2,by:'h'},
  log_big:{file:'dead_tree_trunk_02',size:4.6,by:'w',sink:.12},stump_a:{file:'tree_stump_01',size:.8,by:'h'},stump_b:{file:'tree_stump_02',size:.9,by:'h'},log:{file:'dead_tree_trunk',size:3.2,by:'w',sink:.05},
  branches:{file:'dry_branches_medium_01',size:1.6,by:'w'},branch:{file:'dead_quiver_branch_01',size:1.4,by:'w'},
@@ -104,9 +107,23 @@ const SRC:Record<string,{file:string;size:number;by:'h'|'w';sink?:number;pick?:s
  p_twisted2:{file:'nature-kit',pick:['TwistedTree_4','TwistedTree_5'],size:7,by:'h',own:true},
  p_dead2:{file:'nature-kit',pick:['DeadTree_3','DeadTree_4','DeadTree_5'],size:6,by:'h',own:true},
  p_shelf:{file:'nature-kit',pick:['Mushroom_Laetiporus'],size:.6,by:'w',own:true},
+ // Bacia do Siroco: the same kit dried out. Bleached dead trees, flat olive crowns, dry bushes, straw grass, desert rock
+ d_dead:{file:'nature-kit',pick:['DeadTree_1','DeadTree_2','DeadTree_3','DeadTree_4','DeadTree_5'],size:5,by:'h',own:true,re:{Bark_DeadTree:{c:'#e6d6bc',k:.55,g:2.4}}},
+ d_acacia:{file:'nature-kit',pick:['TwistedTree_1','TwistedTree_2','TwistedTree_3','TwistedTree_4','TwistedTree_5'],size:5.2,by:'h',own:true,re:{Leaves_TwistedTree:{c:'#a7a656',k:.9,g:6}}},
+ d_bush:{file:'nature-kit',pick:['Bush_Common'],size:1.5,by:'w',own:true,re:{Leaves_TwistedTree:{c:'#b0a266',k:.9,g:6}}},
+ d_grass:{file:'nature-kit',pick:['Grass_Wispy_Short','Grass_Wispy_Tall'],size:.8,by:'w',own:true,re:{Grass:{c:'#e2bf72',k:.9,g:2.8}}},
+ d_rock:{file:'nature-kit',pick:['Rock_Medium_1','Rock_Medium_2','Rock_Medium_3'],size:1.6,by:'w',sink:.1,own:true,map:'rocks-desert.webp'},
+ d_boulder:{file:'nature-kit',pick:['Rock_Medium_1','Rock_Medium_2','Rock_Medium_3'],size:7,by:'w',sink:.14,own:true,map:'rocks-desert.webp'},
+ d_pebble:{file:'nature-kit',pick:['Pebble_Round_1','Pebble_Round_2','Pebble_Round_3','Pebble_Round_4','Pebble_Round_5'],size:.35,by:'w',own:true,map:'rocks-desert.webp'},
 };
+// a painted kit material recoloured: keeps the texture's light and shade, takes a new hue (dry grass, olive crowns)
+function recolorShader(sh:{uniforms:Record<string,T.IUniform>;fragmentShader:string},re:Recolor){
+ sh.uniforms.uRe={value:new T.Color(re.c)};sh.uniforms.uReK={value:re.k??1};sh.uniforms.uReG={value:re.g??2.5};
+ sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform vec3 uRe;uniform float uReK,uReG;')
+  .replace('#include <map_fragment>','#include <map_fragment>\n{float l=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=mix(diffuseColor.rgb,uRe*l*uReG,uReK);}');
+}
 // regions already drawn in the painted style (?estilo=pintado); the others keep the earlier look
-const PAINT_IDS=new Set<BiomeId>(['camp','domain']);
+const PAINT_IDS=new Set<BiomeId>(['camp','domain','dunes']);
 const WHITE=new T.Color('#ffffff');
 const INK='#2b241c';   // outline of the painted camp's structures: a warm dark brown, softer than the creatures' black
 // phones draw at 1x on dense screens: a thin outline broke into dots there
@@ -207,7 +224,7 @@ export class World{
   this.gmat.color.set(b.groundTint);this.gmat.normalScale.set(.85,.85);this.gmat.needsUpdate=true;
   const pc=PAINTED&&PAINT_IDS.has(id);
   this.relief=pc;this.hillocks=[];this.fire.set(CAMP.fire.x,0,CAMP.fire.z);if(this.relief&&this.mask)this.drawMask();this.groundMesh.geometry=this.relief?this.hillGeo():this.flatGeo;
-  this.groundMesh.material=pc?this.paintedGround():this.gmat;this.sky.visible=pc;this.groundU.uForest.value=id==='domain'?1:0;
+  this.groundMesh.material=pc?this.paintedGround():this.gmat;this.sky.visible=pc;this.groundU.uForest.value=id==='domain'?1:0;this.groundU.uDesert.value=id==='dunes'?1:0;
   const forest=pc&&id==='domain';
   if(forest){
    // Profundezas (step 5): a deep, cool forest in daylight. Blue-green haze among the trunks hides the far edge, the sky
@@ -219,8 +236,10 @@ export class World{
   }else if(pc){
    (this.scene.background as T.Color).set('#a8d2ee');fog.color.set('#bcd9ea');fog.density=.0035;
    // light and colour (finishing 2): a lower, warmer sun against a weaker, bluer sky, so shade is cool and deep
-   this.hemi.color.set('#c4dcf4');this.hemi.groundColor.set('#5c6a34');this.hemi.intensity=1.05;this.moon.color.set('#ffe2b4');this.moon.intensity=3.4;
-   this.makeEnv('#c4dcf4','#bcd9ea','#5c6a34');this.scene.environmentIntensity=.4;
+   // the Siroco's sand bounces warm light up, not the camp's green (its own light and colour come in a later step)
+   const bounce=id==='dunes'?'#8a6c46':'#5c6a34';
+   this.hemi.color.set('#c4dcf4');this.hemi.groundColor.set(bounce);this.hemi.intensity=1.05;this.moon.color.set('#ffe2b4');this.moon.intensity=3.4;
+   this.makeEnv('#c4dcf4','#bcd9ea',bounce);this.scene.environmentIntensity=.4;
    this.skyU.hz.value.set(.78,.88,.94);this.skyU.mid.value.set(.58,.77,.92);this.skyU.top.value.set(.38,.62,.87);
   }else this.makeEnv(b.hemi[0],b.bg,b.hemi[1]);
   // only what gives off light glows there (fire, floods), not cloth in the sun
@@ -264,6 +283,23 @@ export class World{
    const fk=LITE?.45:1;far(Math.round(240*fk),['p_pine','p_tree','p_tree','p_pine'],ARENA+5,ARENA+65,1.05,1.8);far(Math.round(70*fk),['p_bush'],ARENA+3,ARENA+40,.9,1.6);far(20,['p_boulder','p_rock'],ARENA+6,ARENA+50,.8,1.8);
    // phone: every other mushroom (2,300 triangles each, for a cap a hand wide), drawn after all the numbers are taken
    if(LITE&&place.p_mush)place.p_mush=place.p_mush.filter((_,i)=>i%2===0);
+  }else if(id==='dunes'&&PAINTED){
+   // Bacia do Siroco, painted: a sun-baked basin of rippled sand and cracked clay. Few, hardy plants: bleached dead
+   // trees, flat olive crowns, dry bushes and straw grass, cacti (drawn in desert.ts: the kit has none) and desert rock;
+   // the giant ribcages of something long dead, the biggest where Ivo's mission asks to examine the ribs.
+   this.keepOut=8;
+   trees(9,['d_dead'],10,.8,1.25);trees(7,['d_acacia'],12,.85,1.2);
+   ring(36,7,ARENA*1.1,(x,z)=>{const s=.5+Math.pow(r(),2)*2.4;put('d_rock',x,z,s,(r()-.5)*.4);if(s>1.3)col(x,z,s*.55);});
+   for(let i=0;i<10;i++){const a=i/10*6.283+r()*.4,d=ARENA*(.94+r()*.2),s=.7+r()*.6,x=Math.cos(a)*d,z=Math.sin(a)*d;put('d_boulder',x,z,s,(r()-.5)*.2);if(d<ARENA+2)col(x,z,s*2.6);}
+   plants(28,['d_bush'],.8,1.3);plants(LITE?140:240,['d_grass'],.8,1.5);plants(40,['d_pebble'],.7,1.6);
+   this.ribcages(r);this.desertFlora(r);
+   // the trails to the two portals stay open: no tree, rock or outcrop standing on them
+   const onPath=(x:number,z:number)=>Math.abs(x)<3.4&&Math.abs(z)>8;
+   this.colliders.splice(0,this.colliders.length,...this.colliders.filter(c=>!onPath(c.x,c.z)));
+   for(const k of ['d_dead','d_acacia','d_rock','d_boulder','d_bush'])if(place[k])place[k]=place[k].filter(p=>!onPath(p.x,p.z));
+   // beyond the edge: the basin goes on, sparse (its own seed)
+   const r2=rng(913),far=(n:number,kinds:string[],d0:number,d1:number,s0:number,s1:number)=>{for(let i=0;i<n;i++){const a=r2()*6.283,d=d0+r2()*(d1-d0);(place[kinds[Math.floor(r2()*kinds.length)]]??=[]).push({x:Math.cos(a)*d,z:Math.sin(a)*d,s:s0+r2()*(s1-s0),ry:r2()*6.283,tilt:(r2()-.5)*.2,far:1});}};
+   far(40,['d_dead','d_acacia','d_acacia'],ARENA+5,ARENA+60,.9,1.5);far(30,['d_boulder'],ARENA+6,ARENA+55,.8,1.8);far(30,['d_bush'],ARENA+3,ARENA+40,.9,1.5);
   }else if(id==='camp'){
    trees(10,['oak'],22);trees(10,['elm'],21);trees(8,['bush_tree'],20);trees(8,['fir'],24);
    ring(8,21,ARENA,(x,z)=>{put(r()<.5?'stump_a':'stump_b',x,z,.9+r()*.5);col(x,z,.45);});
@@ -339,7 +375,13 @@ export class World{
       if(src.own){if(mat.vertexColors){mat.vertexColors=false;mat.needsUpdate=true;}mat.roughness=1;mat.metalness=0;mat.envMapIntensity=.25;}
       // leaves and grass: cut-out instead of blended transparency (no sorting, no overdraw, correct shadows)
       if(mat.transparent){mat.transparent=false;mat.alphaTest=.5;mat.depthWrite=true;mat.needsUpdate=true;}
-      parts.push({geo:g,mat:WIND.has(kind)?this.windMat(mat):mat});});
+      let use:T.Material=mat;const re=src.re?.[mat.name];
+      if(re||src.map){const key=kind+'|'+mat.name;let c=this.kitMats.get(key);
+       if(!c){c=mat.clone();if(src.map)c.map=this.kitTex(src.map);
+        if(re){c.userData.recolor=re;if(!WIND.has(kind)){c.onBeforeCompile=sh=>recolorShader(sh,re);c.customProgramCacheKey=()=>'kit-recolor';}}
+        this.kitMats.set(key,c);}
+       use=c;}
+      parts.push({geo:g,mat:WIND.has(kind)?this.windMat(use):use});});
      if(!parts.length)continue;const c=bb.getCenter(new T.Vector3());for(const p of parts){p.geo.translate(-c.x,-bb.min.y,-c.z);p.geo.computeBoundingSphere();}
      const sz=bb.getSize(new T.Vector3());variants.push({parts,size:src.by==='h'?sz.y:Math.max(sz.x,sz.z),h:sz.y});}
     if(lite){const {SimplifyModifier}=await import('three/addons/modifiers/SimplifyModifier.js');const sm=new SimplifyModifier();
@@ -488,7 +530,7 @@ void main(){float edge=pow(abs(dot(normalize(vN),normalize(vV))),2.5);
  private paintedMat:T.MeshStandardMaterial|null=null;
  private mask:T.CanvasTexture|null=null;
  // per region: 1 turns the grass into a mossy forest floor with patches of fallen leaves (Profundezas)
- private groundU={uForest:{value:0}};
+ private groundU={uForest:{value:0},uDesert:{value:0}};
  // trodden earth follows the layout: redrawn whenever the camp is rebuilt (the editor moves the fire, tents and pen)
  private drawMask(){
   const N=1024;if(!this.mask){const cv=document.createElement('canvas');cv.width=cv.height=N;this.mask=new T.CanvasTexture(cv);this.mask.colorSpace=T.NoColorSpace;}
@@ -502,6 +544,7 @@ void main(){float edge=pow(abs(dot(normalize(vN),normalize(vV))),2.5);
    // a worn ring where fighters circle (under the middle rune ring) and paths to the two portals
    for(let i=0;i<70;i++){const a=i/70*6.283,d=12.6+(r()-.5)*1.2;blob(Math.cos(a)*d,Math.sin(a)*d,1.5+r()*.9,.5);}
    path(0,-13,0,-36,1.3);path(0,13,0,36,1.2);this.mask.needsUpdate=true;return;}
+  if(this.biome==='dunes'){path(0,-5,0,-36,1.3);path(0,5,0,36,1.2);this.mask.needsUpdate=true;return;}
   for(let i=0;i<34;i++){const a=r()*6.283,d=Math.sqrt(r())*6.5;blob(CAMP.fire.x+Math.cos(a)*d,CAMP.fire.z+Math.sin(a)*d+1,2.6+r()*2.4,.55);}
   path(0,-6,0,-36,1.5);path(0,6,0,36,1.2);
   for(const s of Object.values(CAMP.shelters))path(CAMP.fire.x,CAMP.fire.z,s.x,s.z,1.15);
@@ -513,14 +556,17 @@ void main(){float edge=pow(abs(dot(normalize(vN),normalize(vV))),2.5);
   if(!this.mask)this.drawMask();const mask=this.mask!;
   const mat=new T.MeshStandardMaterial({color:'#ffffff',roughness:1,metalness:0});
   mat.onBeforeCompile=sh=>{
-   sh.uniforms.uMask={value:mask};sh.uniforms.uForest=this.groundU.uForest;
+   sh.uniforms.uMask={value:mask};sh.uniforms.uForest=this.groundU.uForest;sh.uniforms.uDesert=this.groundU.uDesert;
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-varying vec3 vWP;uniform sampler2D uMask;uniform float uForest;
+varying vec3 vWP;uniform sampler2D uMask;uniform float uForest,uDesert;
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}
-vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
+vec3 lin(vec3 c){return pow(c,vec3(2.2));}
+// Siroco's clay: a hash without sin (stays exact far from the centre) and the edges of cells, for plates of dried mud
+vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
+float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(float(x),float(y)),q=o+h22(i+o)*.85-f;float d=dot(q,q);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}return sqrt(d2)-sqrt(d1);}`).replace('#include <map_fragment>',`
  vec2 wp=vWP.xz;float big=fbm(wp*.05),mid=fbm(wp*.16+7.),fine=vn(wp*1.7),tuft=vn(wp*6.5);
  vec3 grass=mix(lin(vec3(.29,.44,.19)),lin(vec3(.46,.58,.24)),smoothstep(.3,.7,big));
  grass=mix(grass,lin(vec3(.62,.64,.31)),smoothstep(.56,.8,mid)*.6);
@@ -530,6 +576,17 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
  grass*=mix(vec3(1.),vec3(.58,.7,.64),uForest);
  vec3 litter=mix(lin(vec3(.52,.38,.2)),lin(vec3(.4,.27,.15)),fine)*(.9+.1*tuft);
  grass=mix(grass,litter,smoothstep(.5,.7,fbm(wp*.3+3.))*.7*uForest);
+ // Siroco: warm sand in long wind ripples, rusty drifts, and flats of pale cracked clay
+ vec2 wr=vec2(dot(wp,vec2(.94,.34)),dot(wp,vec2(-.34,.94)));
+ float rip=sin(wr.x*2.2+fbm(wp*.22)*7.)*.5+.5;
+ vec3 sand=mix(lin(vec3(.8,.62,.41)),lin(vec3(.88,.74,.53)),smoothstep(.3,.72,big));
+ sand=mix(sand,lin(vec3(.76,.53,.34)),smoothstep(.58,.82,mid)*.5);
+ sand*=.94+.08*rip*smoothstep(.78,.45,mid)+.04*fine;
+ float pan=smoothstep(.6,.67,fbm(wp*.05+vec2(4.,9.)));
+ vec2 cw=wp*.75+vec2(fbm(wp*.4),fbm(wp*.4+5.))*.6;float ce=cells(cw),plate=h22(floor(cw)).x;
+ float crack=smoothstep(.07,.015,ce);
+ vec3 clay=lin(vec3(.78,.65,.5))*(.93+.08*plate+.03*fine);clay=mix(clay,lin(vec3(.56,.43,.31)),crack*.85);
+ grass=mix(grass,mix(sand,clay,pan*.9),uDesert);
  float m=texture2D(uMask,vec2(wp.x/300.+.5,.5-wp.y/300.)).r,edge=m+(fbm(wp*.7)-.5)*.32;
  float dirtA=smoothstep(.40,.47,edge),rim=smoothstep(.30,.40,edge)*(1.-dirtA);
  float worn=fbm(wp*.45),grit=vn(wp*9.),tufts=smoothstep(.72,.8,fbm(wp*1.3+3.))*smoothstep(.75,.55,edge);
@@ -537,13 +594,16 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
  dirt=mix(dirt,lin(vec3(.42,.34,.24)),smoothstep(.62,.78,fbm(wp*.9+11.))*.5);
  dirt*=.92+.1*fine+.06*step(.86,grit);
  dirt=mix(dirt,grass,tufts*.85);
+ dirt=mix(dirt,sand*vec3(.88,.84,.8),uDesert);
  vec3 col=mix(grass,dirt,dirtA);col*=1.-rim*.28;
  // relief, painted rather than lit: a sunny grass top, a bank of layered earth where the slope is steep, a darker foot
  vec3 nW=normalize(cross(dFdx(vWP),dFdy(vWP)));float up=abs(nW.y),hy=max(vWP.y,0.);
  float steep=smoothstep(.82,.55,up+(fbm(wp*.8+vec2(0.,hy*2.))-.5)*.18);
  vec3 bank=mix(lin(vec3(.62,.47,.31)),lin(vec3(.44,.33,.23)),fbm(vec2(wp.x-wp.y,hy*4.)*.9));
  bank*=.93+.07*smoothstep(.35,.65,fract(hy*1.3+fbm(wp*.35)*1.4));
- col=mix(col,lin(vec3(.62,.75,.30)),smoothstep(.6,2.2,hy)*(1.-steep)*.45);
+ // Siroco: banks of layered sandstone, pale and rust bands
+ bank=mix(bank,mix(lin(vec3(.88,.62,.4)),lin(vec3(.7,.43,.29)),smoothstep(.35,.65,fract(hy*.9+fbm(wp*.3)*.8)))*(.94+.06*fine),uDesert);
+ col=mix(col,mix(lin(vec3(.62,.75,.30)),lin(vec3(.95,.84,.64)),uDesert),smoothstep(.6,2.2,hy)*(1.-steep)*.45);
  col*=1.-.3*smoothstep(.98,.85,up)*(1.-smoothstep(0.,.9,hy));
  col=mix(col,bank,steep*smoothstep(.05,.35,hy));
  // Profundezas: the canopy's dappled, cooler shade over the forest floor; the arena's clearing stays in the sun
@@ -676,7 +736,7 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
   for(const r of roots)r.traverse(o=>{const m=o as T.Mesh;if(!m.isMesh||(m as T.SkinnedMesh).isSkinnedMesh||(m as T.InstancedMesh).isInstancedMesh||Array.isArray(m.material))return;
    const mat=m.material as T.Material;if(mat.transparent||mat.blending!==T.NormalBlending||m.matrixWorld.determinant()<0)return;
    let a=o.parent,anim=false;while(a){if(a.name==='holo')anim=true;a=a.parent;}if(anim)return;
-   const ink=!!m.userData.ink,keep=ink?['position','normal','inkNormal']:['position','normal','uv'];
+   const ink=!!m.userData.ink,keep=ink?['position','normal','inkNormal']:(mat as T.MeshStandardMaterial).vertexColors?['position','normal','uv','color']:['position','normal','uv'];
    let g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();
    for(const k of Object.keys(g.attributes))if(!keep.includes(k))g.deleteAttribute(k);
    if(!ink&&!g.attributes.uv)g.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*2),2));
@@ -785,10 +845,33 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
   for(let i=0;i<14;i++){const d=new T.Mesh(new T.DodecahedronGeometry(.3+r()*.45,0),stone);d.scale.set(1,.75,1);const a=r()*6.28,rr=9+r()*10;d.position.set(Math.cos(a)*rr,3.4+r()*2.6,Math.sin(a)*rr);d.rotation.set(r()*.5,r()*3,r()*.5);d.castShadow=true;g.add(d);}
   const parts=g.children.filter(o=>!before.has(o));for(const o of parts)if((o as T.Mesh).isMesh&&!((o as T.Mesh).material as T.Material).transparent)ink(o,INK,INK_W);this.mergeStatic(parts);
  }
+ // Siroco: cacti in stands (tall ones alone or in pairs, barrels in clusters, pears), outlined and merged like the camp
+ private ribZones:{x:number;z:number;r:number}[]=[];
+ private clearOfPaths(x:number,z:number){return !(Math.abs(x)<4.5&&Math.abs(z)>11)&&this.ribZones.every(q=>Math.hypot(x-q.x,z-q.z)>q.r);}
+ private desertFlora(r:()=>number){
+  const g=this.group,before=new Set(g.children),mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.95,metalness:0,envMapIntensity:.3});
+  const add=(c:{geo:T.BufferGeometry},x:number,z:number,s:number,colR:number)=>{if(!this.clearOfPaths(x,z))return;const m=new T.Mesh(c.geo,mat);m.position.set(x,this.heightAt(x,z),z);m.rotation.y=r()*6.283;m.scale.setScalar(s);m.castShadow=m.receiveShadow=true;g.add(m);if(colR)this.colliders.push({x,z,r:colR*s});};
+  for(let i=0;i<14;i++){const p=this.spot(r,9,ARENA*1.02);add(columnCactus(r),p.x,p.z,.85+r()*.35,.55);if(r()<.4){const a=r()*6.283;add(columnCactus(r),p.x+Math.cos(a)*1.6,p.z+Math.sin(a)*1.6,.6+r()*.25,.45);}}
+  for(let i=0;i<9;i++){const p=this.spot(r,7,ARENA),n=2+Math.floor(r()*3);for(let k=0;k<n;k++){const a=r()*6.283,d=k?.6+r()*1.1:0;add(barrelCactus(r),p.x+Math.cos(a)*d,p.z+Math.sin(a)*d,.8+r()*.5,k?0:.5);}}
+  for(let i=0;i<8;i++){const p=this.spot(r,8,ARENA);add(pearCactus(r),p.x,p.z,.9+r()*.5,.5);}
+  const parts=g.children.filter(o=>!before.has(o));for(const o of parts)ink(o,INK,INK_W);this.mergeStatic(parts);
+ }
+ // the basin's giant ribcages: the hero walks under the arch, the ribs on each side block
+ private ribcages(r:()=>number){
+  const g=this.group,before=new Set(g.children),mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,metalness:0,envMapIntensity:.3});
+  this.ribZones=[];const spots=[{x:13,z:-11,s:2.8,ry:.5}];
+  for(let t=0;spots.length<6&&t<200;t++){const p=this.spot(r,12,ARENA*.92);if(!this.clearOfPaths(p.x,p.z)||Math.abs(p.x)<6||spots.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<13))continue;spots.push({...p,s:1.5+r()*1.2,ry:r()*6.283});}
+  for(const sp of spots){this.ribZones.push({x:sp.x,z:sp.z,r:sp.s*1.6});const m=new T.Mesh(ribcage(sp.s,r),mat);m.position.set(sp.x,this.heightAt(sp.x,sp.z)-.1,sp.z);m.rotation.set((r()-.5)*.06,sp.ry,(r()-.5)*.1);m.castShadow=m.receiveShadow=true;g.add(m);
+   const c=Math.cos(sp.ry),sn=Math.sin(sp.ry),W=sp.s*.95,L=sp.s*2.4;
+   for(const side of[-1,1])for(const zl of[-L/3,0,L/3]){const lx=side*W,x=sp.x+lx*c+zl*sn,z=sp.z-lx*sn+zl*c;this.colliders.push({x,z,r:sp.s*.32});}}
+  const parts=g.children.filter(o=>!before.has(o));for(const o of parts)ink(o,INK,INK_W);this.mergeStatic(parts);
+ }
  // wind on the painted foliage: a copy of the kit material whose vertices lean with the wind. The base stays planted and
  // the lean grows with height (in metres, so grass flutters and crowns sway); each plant has its own phase, and gusts cross
  // the field as slow waves. The shadow keeps the still pose (a few centimetres, not worth a depth material per kind).
  private windT={value:0};private windMats=new Map<T.Material,T.Material>();
+ private kitMats=new Map<string,T.MeshStandardMaterial>();
+ private kitTex(n:string){let t=this.texCache.get(n);if(!t){t=new T.TextureLoader().load(import.meta.env.BASE_URL+'assets/3d-new/nature/'+n);t.flipY=false;t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;this.texCache.set(n,t);}return t;}
  private windMat(m:T.Material){
   let w=this.windMats.get(m);if(w)return w;
   const c=m.clone(),u=this.windT,d=WIND_DIR;
@@ -802,7 +885,9 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
   float a=.1*h/(1.+.25*h)*(.35+gust*sway);
   transformed+=transpose(mat3(instanceMatrix))*(vec3(${d.x.toFixed(4)},0.,${d.z.toFixed(4)})*a)/(s*s);}
 #endif`);};
-  c.customProgramCacheKey=()=>'painted-wind';this.windMats.set(m,c);return c;
+  const re=m.userData.recolor as Recolor|undefined;
+  if(re){const ob=c.onBeforeCompile;c.onBeforeCompile=(sh,rd)=>{ob(sh,rd);recolorShader(sh,re);};}
+  c.customProgramCacheKey=()=>re?'painted-wind-re':'painted-wind';this.windMats.set(m,c);return c;
  }
  // painted camp: soft round pollen in the sunlight and a few leaves falling round the hero, carried by the same wind
  private leaves:{mesh:T.InstancedMesh;p:Float32Array;look:AirLook}|null=null;
