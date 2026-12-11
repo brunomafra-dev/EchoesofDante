@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 08/12/2026 (Profundezas etapas 2 a 4 aprovadas; etapa 5, luz e cor, aguarda avaliação). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 11/12/2026 (Profundezas etapas 1 a 5 aprovadas; etapa 6, celular, aguarda avaliação). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -47,8 +47,9 @@ Atualizado em 08/12/2026 (Profundezas etapas 2 a 4 aprovadas; etapa 5, luz e cor
 - **Câmera orbital aprovada em 08/12** (fora da sequência, a pedido): direito arrastando gira, clique no direito é a habilidade, roda e pinça aproximam, Home volta ao padrão. Teste: `camera-orbit.mjs`; gancho `__d3.orbit`. Ideia futura: árvore transparente quando tapa a câmera baixa.
 - **Etapas 2 e 3 aprovadas em 08/12:** seis morros na mata de fora; `3d.html?editor=domain` edita `layouts/domain.json` (morros, árvores do anel, pedras, cogumelos). O sorteio depois deles continua do mesmo ponto (`rngAt(seed, 607)`). Se o usuário salvar no editor, conferir `git status` e subir. Testes: `domain-mounds.mjs`, `editor-domain.mjs` (restaura o arquivo).
 - **Etapa 4 aprovada em 08/12:** `AIR` em `world.ts`, ar pintado por região (esporos subindo, folhas que deitam no chão). Teste: `domain-air.mjs`.
-- **Etapa 5 (08/12, aguarda avaliação):** luz própria das Profundezas em `setBiome` (`forest`), céu por uniforme (`skyU`), `GRADE` com `paint` = 2, sombra salpicada no chão da mata e fachos de sol (`lightShafts`). Teste: `domain-light.mjs <pasta> <rótulo> [base] [gpu]` (compare rótulos).
-- **Próxima, depois da aprovação:** etapa 6, celular (`camp-phone.mjs` é o modelo; medir chamadas, triângulos, render; reduzir folhas, esporos, grama e floresta distante se preciso). Depois, fechar as Profundezas e combinar a próxima região.
+- **Etapa 5 aprovada em 11/12:** luz própria em `setBiome` (`forest`), céu por uniforme (`skyU`), `GRADE` `paint` = 2, sombra salpicada e fachos de sol (`lightShafts`). Teste: `domain-light.mjs`.
+- **Etapa 6 (11/12, aguarda avaliação):** celular. `LITE` (= `PHONE` e sem modo foto) em `world.ts`, só nas Profundezas: cogumelos e fungos de prateleira simplificados (`SimplifyModifier`, 1/3 dos triângulos), metade dos cogumelos soltos, floresta distante 45% e sem sombra, arbustos sem sombra, 7 fachos em vez de 11, metade das folhas e esporos. O acampamento não muda. Teste: `domain-phone.mjs <pasta> [base] [gpu] [atual|pintado]`.
+- **Depois da aprovação:** fechar as Profundezas e combinar a próxima região (ou a etapa dos humanos).
 - **Fotos:** `region-style.mjs <pasta> domain [base] [gpu] [atual|pintado]`.
 - **Cuidado:** o jogo padrão (sem parâmetro) e o acampamento pintado aprovado não podem mudar. Tire fotos de antes e depois do acampamento (`camp-light.mjs`) para provar.
 - **Lição:** neste estilo, o salto vem da arte (estruturas, vento, relevo, luz e cor), não da qualidade técnica. Kit em `public/assets/3d-new/nature/nature-kit.glb`, tipos `p_*` em `world.ts`.
@@ -68,7 +69,7 @@ Atualizado em 08/12/2026 (Profundezas etapas 2 a 4 aprovadas; etapa 5, luz e cor
 
 ## Lições de QA
 - Sem GPU (SwiftShader) o `adapt()` baixa resolução e sombras. Para fotos fiéis, use `?acabamento=1` (desliga o `adapt`) ou espere o aquecimento dos shaders.
-- Celular: `camp-phone.mjs <pasta> [base] [gpu] [atual|pintado]` simula um celular deitado e mede chamadas, triângulos e render com e sem sombra nos dois acampamentos. Um celular de verdade só se mede no aparelho.
+- Celular: `camp-phone.mjs` e `domain-phone.mjs` (`<pasta> [base] [gpu] [atual|pintado]`) simulam um celular deitado e medem chamadas, triângulos e render com e sem sombra. `domain-calls.mjs` lista as chamadas de um quadro por peça (sombra e tela); `domain-breakdown.mjs` soma triângulos por material. Um celular de verdade só se mede no aparelho.
 - Luz e cor: `camp-light.mjs <pasta> <rótulo> [base] [gpu] [query]` fotografa fogueira, tendas, campo e uma vista ampla, com luz média, % escuro, % estourado e saturação. Compare um rótulo de antes com um de depois.
 - Vento: `camp-wind.mjs` gera mapas do que mudou em 0,8 s (use `&acabamento=1`, senão a resolução muda entre as fotos).
 - Editor: `editor-check.mjs <pasta> [base] [gpu]` grava o `camp.json` e o restaura no fim. Gancho `window.__editor`.

@@ -160,7 +160,7 @@ O usuário ainda não escolheu. Pergunte qual seguir. Esta é a ordem sugerida:
   | `?acabamento=jogavel` / `?acabamento=1` | estilo pintado com acabamento que se ajusta à placa / modo foto |
   | `?editor` | editor de layout do acampamento pintado; salva em `src/three/layouts/camp.json` (no site publicado, baixa o arquivo) |
 | `?editor=domain` | editor de layout das Profundezas pintadas (morros, árvores do anel, pedras e cogumelos); salva em `src/three/layouts/domain.json` |
-  | `?celular` | versão de celular do acampamento pintado num computador (menos grama, plantas baixas sem sombra, floresta distante mais rala, contorno mais grosso, sem bloom); no celular ela já vale sozinha |
+  | `?celular` | versão de celular do estilo pintado num computador; nas Profundezas também simplifica cogumelos e fungos, tira a sombra da floresta distante e dos arbustos e reduz fachos, folhas e esporos (acampamento: menos grama, plantas baixas sem sombra, floresta distante mais rala, contorno mais grosso, sem bloom); no celular ela já vale sozinha |
 
 - **QA automatizado:**
   - Use Playwright com o Chrome em SwiftShader: `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`. **Este PC não tem GPU**, então os tempos medidos são lentos e variam muito.

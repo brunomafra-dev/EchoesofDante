@@ -380,4 +380,16 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
   - `lightShafts`: 11 fachos de sol entre as copas (15–39 m, fora das trilhas dos portais), meio inclinados para o lado do sol, mais fortes embaixo e no meio, com poeira lenta. Uma malha só, aditiva, com semente própria. Inclinados como o sol, viravam riscos compridos na câmera de jogo; a primeira força (0,075) não aparecia.
   - **QA técnico (Intel em Vulkan):** `domain-light.mjs` (arena, pilares, mata, morro, portal, vista aberta e rasante, antes e depois). Luz média: arena 108 → 95, mata 95 → 77, morro 104 → 86, portal 127 → 100, aberta 116 → 114; estouro no máximo 0,4%; render cerca de 5 ms. O acampamento pintado manteve exatamente a mesma luz (141/129/145/133); Profundezas atuais sem mudança. Ar, portais, HUD e toque com 0 falhas; build; sem erros de página.
   - **Limites:** a sombra salpicada é pintada no chão; a grama e as plantas da mata continuam com a luz normal. Os fachos se veem melhor na vista aberta e rasante; na câmera de jogo aparecem quando o herói passa perto de um. No celular, fachos, sombra e cor ainda não foram medidos (etapa 6).
+  - **Aprovação humana:** aprovada em 11/12 ("aprovado, segue pra etapa 6").
+- 11/12, Profundezas do Guardião, etapa 6: celular (só com `?estilo=pintado` e no celular ou com `?celular`; o modo foto não muda).
+  - Medida antes (`domain-phone.mjs`, celular deitado 844×390 simulado, 1×, sombra ligada): as pintadas já tinham a grama e a floresta distante reduzidas, mas custavam mais que as atuais (arena 335 chamadas e 0,92 milhão de triângulos; morro 397 e 0,89; portal 337 e 0,70; atuais 316/0,93, 385/0,67, 239/0,63).
+  - O que pesava (`domain-calls.mjs`, `domain-breakdown.mjs`): o cogumelo e o fungo de prateleira do kit têm cerca de 2.400 triângulos cada (51 fungos nos troncos), mais que muitas árvores; o passe de sombra fazia mais da metade das chamadas.
+  - `LITE` em `world.ts` (= `PHONE` e sem modo foto), só nas Profundezas:
+    - cogumelos e fungos com a malha simplificada para um terço (`SimplifyModifier`, carregado só no celular; cache próprio, o acampamento usa o kit inteiro);
+    - metade dos cogumelos soltos, cortada depois de todo o sorteio (nada mais muda de lugar);
+    - floresta além da borda com 45% (era 60%) e sem sombra (`far` na posição; lotes separados só no celular);
+    - arbustos sem sombra; 7 fachos de luz em vez de 11 (os mesmos 7 primeiros); metade das folhas e esporos.
+  - Testado e descartado: lotes de 80 m para a floresta distante (menos chamadas, mas a tela desenhava mais triângulos).
+  - **QA técnico (Intel em Vulkan, celular simulado):** arena 299 chamadas com sombra e 138 sem, 0,68 milhão de triângulos (0,34 sem sombra); mata 254/119, 0,46; morro 366/182, 0,63; portal 270/130, 0,49; render de 5 a 8 ms. Agora iguais às atuais ou abaixo, salvo o portal (+31 chamadas, com 22% menos triângulos). Acampamento pintado no celular idêntico ao aprovado (fogueira 413/244, 1,06 milhão); luz das Profundezas no PC igual (diferença de 1 ponto, ar aleatório); portais, HUD, toque (0 falhas), build, sem erros de página.
+  - **Limites:** um celular de verdade não foi medido. A árvore que tapa a câmera baixa continua (ideia futura). O que mais custa no celular segue sendo o passe de sombra e as pessoas (etapa dos humanos).
   - **Aprovação humana:** pendente.

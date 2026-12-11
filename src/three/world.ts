@@ -65,7 +65,9 @@ const WATER_F=`uniform float uT;uniform vec3 uC;varying vec2 vUv;varying vec3 vW
 void main(){float r=length(vUv-.5)*2.;float w=sin(vW.x*3.+uT*1.5)*sin(vW.z*2.6-uT*1.2);vec3 c=uC*(.55+.15*w)+vec3(.05,.12,.14)*smoothstep(.75,.95,r);
  float a=smoothstep(1.,.88,r)*.88;gl_FragColor=vec4(c,a);}`;
 
-type Place=Record<string,{x:number;z:number;s:number;ry:number;tilt:number}[]>;
+type Place=Record<string,{x:number;z:number;s:number;ry:number;tilt:number;far?:1}[]>;
+// phone version of a painted region (not in photo mode); the camp keeps its own, approved, numbers
+const LITE=PHONE&&!FINISH;
 // ?estilo=pintado: the arrival camp in the stylized painted direction chosen on 03/12 (test only, the default is unchanged)
 import {PAINTED,FINISH,FINISH_PLAY,PHONE} from './artstyle';
 export {PAINTED,FINISH,FINISH_PLAY};
@@ -258,8 +260,10 @@ export class World{
    this.keepOut=19;plants(FINISH?900:PHONE?200:340,['p_grass'],.8,1.5);this.keepOut=24;
    this.domainArena(r);this.lightShafts();
    // the forest goes on over the hills (its own seed)
-   const r2=rng(911),far=(n:number,kinds:string[],d0:number,d1:number,s0:number,s1:number)=>{for(let i=0;i<n;i++){const a=r2()*6.283,d=d0+r2()*(d1-d0);(place[kinds[Math.floor(r2()*kinds.length)]]??=[]).push({x:Math.cos(a)*d,z:Math.sin(a)*d,s:s0+r2()*(s1-s0),ry:r2()*6.283,tilt:(r2()-.5)*.2});}};
-   const fk=PHONE&&!FINISH?.6:1;far(Math.round(240*fk),['p_pine','p_tree','p_tree','p_pine'],ARENA+5,ARENA+65,1.05,1.8);far(Math.round(70*fk),['p_bush'],ARENA+3,ARENA+40,.9,1.6);far(20,['p_boulder','p_rock'],ARENA+6,ARENA+50,.8,1.8);
+   const r2=rng(911),far=(n:number,kinds:string[],d0:number,d1:number,s0:number,s1:number)=>{for(let i=0;i<n;i++){const a=r2()*6.283,d=d0+r2()*(d1-d0);(place[kinds[Math.floor(r2()*kinds.length)]]??=[]).push({x:Math.cos(a)*d,z:Math.sin(a)*d,s:s0+r2()*(s1-s0),ry:r2()*6.283,tilt:(r2()-.5)*.2,far:1});}};
+   const fk=LITE?.45:1;far(Math.round(240*fk),['p_pine','p_tree','p_tree','p_pine'],ARENA+5,ARENA+65,1.05,1.8);far(Math.round(70*fk),['p_bush'],ARENA+3,ARENA+40,.9,1.6);far(20,['p_boulder','p_rock'],ARENA+6,ARENA+50,.8,1.8);
+   // phone: every other mushroom (2,300 triangles each, for a cap a hand wide), drawn after all the numbers are taken
+   if(LITE&&place.p_mush)place.p_mush=place.p_mush.filter((_,i)=>i%2===0);
   }else if(id==='camp'){
    trees(10,['oak'],22);trees(10,['elm'],21);trees(8,['bush_tree'],20);trees(8,['fir'],24);
    ring(8,21,ARENA,(x,z)=>{put(r()<.5?'stump_a':'stump_b',x,z,.9+r()*.5);col(x,z,.45);});
@@ -323,7 +327,9 @@ export class World{
    let root:T.Group;try{root=await load(src.file);}catch{continue;}
    if(tok!==this.token)return;
    // one variant per top-level node, so a trunk and its crown stay together
-   const vk='variants:'+kind;let variants=root.userData[vk] as Variant[]|undefined;
+   // phone, Profundezas: the kit's mushrooms and shelf fungus are 2,300+ triangles each for a cap a hand wide; a third reads the same
+   const lite=LITE&&this.biome==='domain'&&(kind==='p_mush'||kind==='p_shelf');
+   const vk='variants:'+kind+(lite?':lite':'');let variants=root.userData[vk] as Variant[]|undefined;
    if(!variants){
     root.updateMatrixWorld(true);variants=[];
     for(const top of root.children){if(src.pick&&!src.pick.includes(top.name))continue;const parts:{geo:T.BufferGeometry;mat:T.Material}[]=[],bb=new T.Box3();
@@ -336,19 +342,22 @@ export class World{
       parts.push({geo:g,mat:WIND.has(kind)?this.windMat(mat):mat});});
      if(!parts.length)continue;const c=bb.getCenter(new T.Vector3());for(const p of parts){p.geo.translate(-c.x,-bb.min.y,-c.z);p.geo.computeBoundingSphere();}
      const sz=bb.getSize(new T.Vector3());variants.push({parts,size:src.by==='h'?sz.y:Math.max(sz.x,sz.z),h:sz.y});}
+    if(lite){const {SimplifyModifier}=await import('three/addons/modifiers/SimplifyModifier.js');const sm=new SimplifyModifier();
+     for(const va of variants)for(const part of va.parts){const n=part.geo.attributes.position.count;part.geo=await sm.modify(part.geo,Math.floor(n*.65));part.geo.computeBoundingSphere();}
+     if(tok!==this.token)return;}
     root.userData[vk]=variants;
    }
    if(!variants.length)continue;
    const tint=src.own?WHITE:kind.startsWith('rock')||kind.startsWith('set')||kind.includes('boulder')||kind.startsWith('cliff')?rc:tc;
    // instances split in 40 m cells so whatever is off screen is culled
-   const cells=new Map<string,{v:number;ps:typeof list}>();
-   list.forEach((p,i)=>{const v=i%variants!.length,k=v+':'+Math.floor(p.x/40)+':'+Math.floor(p.z/40);if(!cells.has(k))cells.set(k,{v,ps:[]});cells.get(k)!.ps.push(p);});
-   for(const {v,ps} of cells.values()){
+   const cells=new Map<string,{v:number;far:boolean;ps:typeof list}>();
+   list.forEach((p,i)=>{const v=i%variants!.length,k=v+':'+Math.floor(p.x/40)+':'+Math.floor(p.z/40)+(LITE&&p.far?':f':'');if(!cells.has(k))cells.set(k,{v,far:LITE&&!!p.far,ps:[]});cells.get(k)!.ps.push(p);});
+   for(const {v,far,ps} of cells.values()){
     const va=variants[v];
     for(const part of va.parts){const im=new T.InstancedMesh(part.geo,part.mat,ps.length);im.userData.shared=true;
      ps.forEach((p,i)=>{const k=src.size/va.size*p.s;e.set(p.tilt,p.ry,p.tilt*.6);q.setFromEuler(e);
       m4.compose(new T.Vector3(p.x,this.heightAt(p.x,p.z)-(src.sink??0)*va.h*k,p.z),q,new T.Vector3(k,k,k));im.setMatrixAt(i,m4);im.setColorAt(i,src.own?vary.setHSL(.25+(((i*7919+Math.abs(p.x)*13)%17)/17-.5)*.06,.25,.5+(((i*104729+Math.abs(p.z)*7)%13)/13-.5)*.12).lerp(WHITE,.82):tint);});
-     im.computeBoundingSphere();im.castShadow=src.size>.7&&!(PHONE&&!FINISH&&LOW.has(kind));im.receiveShadow=true;this.group.add(im);}
+     im.computeBoundingSphere();im.castShadow=src.size>.7&&!(PHONE&&!FINISH&&LOW.has(kind))&&!(LITE&&(far||this.biome==='domain'&&kind==='p_bush'));im.receiveShadow=true;this.group.add(im);}
    }
    if(kind==='elm')this.canopy(list,src.size);
   }
@@ -417,7 +426,7 @@ export class World{
  // and in the middle, with slow dust drifting through. One additive mesh; its own seed, so the scatter is unchanged.
  private lightShafts(){
   const r=rng(733),up=new T.Vector3(0,1,0),dir=this.sunOff.clone().normalize().addScaledVector(up,1.2).normalize(),q=new T.Quaternion().setFromUnitVectors(up,dir),geos:T.BufferGeometry[]=[];
-  for(let i=0,tries=0;i<11&&tries<200;tries++){
+  for(let i=0,tries=0,n=LITE?7:11;i<n&&tries<200;tries++){
    const a=r()*6.283,d=15+r()*24,x=Math.cos(a)*d,z=Math.sin(a)*d;
    if(Math.abs(x)<4.5&&Math.abs(z)>12)continue;   // not on the paths to the portals
    const rb=1.3+r()*1.1,L=15+r()*4,g=new T.CylinderGeometry(rb*.6,rb,L,18,1,true).translate(0,L/2,0);
@@ -798,7 +807,7 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
  // painted camp: soft round pollen in the sunlight and a few leaves falling round the hero, carried by the same wind
  private leaves:{mesh:T.InstancedMesh;p:Float32Array;look:AirLook}|null=null;
  private makeLeaves(look:AirLook){
-  const N=look.leaves,g=new T.PlaneGeometry(.26,.16);
+  const N=Math.round(look.leaves*(LITE&&this.biome!=='camp'?.5:1)),g=new T.PlaneGeometry(.26,.16);
   const mat=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:1,vertexColors:false});
   const mesh=new T.InstancedMesh(g,mat,N);mesh.frustumCulled=false;mesh.castShadow=false;
   const pal=look.palette.map(x=>new T.Color(x));
@@ -811,7 +820,7 @@ vec3 lin(vec3 c){return pow(c,vec3(2.2));}`).replace('#include <map_fragment>',`
   if(kind==='none')return;
   const look=PAINTED&&PAINT_IDS.has(this.biome)?AIR[this.biome]:undefined;
   if(look){
-   const N=look.motes,pos=new Float32Array(N*3),v=new Float32Array(N);
+   const N=Math.round(look.motes*(LITE&&this.biome!=='camp'?.5:1)),pos=new Float32Array(N*3),v=new Float32Array(N);
    for(let i=0;i<N;i++){pos[i*3]=(Math.random()-.5)*50;pos[i*3+1]=.3+Math.random()*6;pos[i*3+2]=(Math.random()-.5)*50;v[i]=Math.random();}
    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));
    this.air=new T.Points(geo,new T.PointsMaterial({map:glowTex(look.inner,look.outer),color:look.color,size:look.size,transparent:true,opacity:look.opacity,depthWrite:false,blending:T.AdditiveBlending}));
