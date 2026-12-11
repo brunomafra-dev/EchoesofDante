@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 11/12/2026 (Siroco pintado, etapa 1, aguarda avaliação). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 11/12/2026 (mundo contínuo proposto; Siroco pintado reprovado). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -30,20 +30,11 @@ Atualizado em 11/12/2026 (Siroco pintado, etapa 1, aguarda avaliação). Este ar
   - criaturas compartilhadas no coop.
 - **Limite aberto:** na sala, o jogo dono das criaturas não vê a fera dos outros jogadores.
 
-## Próximo passo combinado: Bacia do Siroco no estilo pintado
-- **Fechados e aprovados** (`?estilo=pintado`; histórico e números no `PLAN.md`):
-  - acampamento de vitrine (04/12);
-  - Profundezas do Guardião (`domain`), em 11/12. Peças: kit (`p_twisted2`, `p_dead2`, `p_shelf`), chão `uForest`, `paintedArena`, morros, `layouts/domain.json` (`?editor=domain`), `AIR`, luz `forest`/`skyU`/`lightShafts`, celular `LITE`. `PAINT_IDS` liga o estilo por região.
-- **Receita por região, uma etapa por vez, com aprovação entre elas:**
-  1. natureza e chão pintados, mais as estruturas da região no estilo, sem mudar colisões, ninhos e portais;
-  2. relevo;
-  3. layout no editor;
-  4. vento e ar;
-  5. luz e cor;
-  6. celular.
+## Próximo passo combinado: mundo contínuo (proposta, aguarda aprovação)
+- **Pedido de 11/12:** o mundo parece um "ringue" (disco de 80 m com anel de colinas); o usuário quer a continuidade do WoW e escolheu **mundo contínuo, sem portais**. Plano por fases em `docs/3d-new/WORLD_PLAN.md`; a fase 0 é um protótipo ligando o acampamento às Profundezas por uma trilha (atrás de `?mundo`). Não implemente antes de ele aprovar.
+- **Gosto do usuário (11/12):** gostou do acampamento e das Profundezas pintados e das regiões no visual atual, menos a Caldeira. Achou o Siroco pintado "desenhado, infantil" (cactos e ossos com contorno preto, cores fortes): não aprovado, parado atrás de `?estilo=pintado`, a refazer mais sóbrio dentro do mundo contínuo.
+- **Fechados e aprovados** (`?estilo=pintado`; números no `PLAN.md`): acampamento de vitrine (04/12) e Profundezas do Guardião (11/12). `PAINT_IDS` liga o estilo por região (`dunes` está lá, mas reprovado). Receita por região: natureza e estruturas, relevo, editor, vento e ar, luz e cor, celular.
 - **Câmera orbital aprovada em 08/12.** Ideia futura: árvore transparente quando tapa a câmera baixa.
-- **Agora: Bacia do Siroco (`dunes`, chefe Soterrado).** Etapa 1 (11/12, aguarda avaliação): chão `uDesert` (areia, barro rachado em `cells`, arenito nas encostas), kit seco (`d_*`, cores por `re`, pedra `rocks-desert.webp`), cactos e costelas desenhados em `src/three/desert.ts`. A costela maior fica no ponto da missão (13, −11). Testes: `region-style.mjs <pasta> dunes`, `dunes-walk.mjs`, `dunes-ribs-shot.mjs`.
-- **Próximas no Siroco:** 2, dunas e o morro da missão "encosta norte" (−14, −18); 3, editor; 4, areia soprada pintada; 5, luz de deserto (hoje a areia parece estourada); 6, celular.
 - Se o usuário salvar num editor, confira o `git status` e suba.
 - **Fotos:** `region-style.mjs <pasta> domain [base] [gpu] [atual|pintado]`.
 - **Cuidado:** o jogo padrão (sem parâmetro) e o acampamento pintado aprovado não podem mudar. Tire fotos de antes e depois do acampamento (`camp-light.mjs`) para provar.
