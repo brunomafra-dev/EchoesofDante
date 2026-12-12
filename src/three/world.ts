@@ -148,6 +148,10 @@ function recolorShader(sh:{uniforms:Record<string,T.IUniform>;fragmentShader:str
 // regions already drawn in the painted style (?estilo=pintado); the others keep the earlier look
 const PAINT_IDS=new Set<BiomeId>(['camp','domain','dunes']);
 const WHITE=new T.Color('#ffffff');
+// the continuous world's noise table: 256x256 random values, wrapping, filtered (see the painted ground)
+let noise:T.DataTexture|null=null;
+function noiseTex(){if(noise)return noise;const r=rng(4242),d=new Uint16Array(256*256);for(let i=0;i<d.length;i++)d[i]=T.DataUtils.toHalfFloat(r());
+ noise=new T.DataTexture(d,256,256,T.RedFormat,T.HalfFloatType);noise.wrapS=noise.wrapT=T.RepeatWrapping;noise.magFilter=noise.minFilter=T.LinearFilter;noise.generateMipmaps=false;noise.needsUpdate=true;return noise;}
 const INK='#2b241c';   // outline of the painted camp's structures: a warm dark brown, softer than the creatures' black
 // phones draw at 1x on dense screens: a thin outline broke into dots there
 const INK_W=PHONE&&!FINISH?.005:.0032;
@@ -739,18 +743,25 @@ void main(){float edge=pow(abs(dot(normalize(vN),normalize(vV))),2.5);
   if(!this.mask)this.drawMask();const mask=this.mask!;
   const mat=new T.MeshStandardMaterial({color:'#ffffff',roughness:1,metalness:0});
   mat.onBeforeCompile=sh=>{
-   sh.uniforms.uMask={value:mask};Object.assign(sh.uniforms,this.groundU);
+   sh.uniforms.uMask={value:mask};Object.assign(sh.uniforms,this.groundU);if(MUNDO)sh.uniforms.uNoise={value:noiseTex()};
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
+   // continuous world: which region's floor is worked out per vertex (it changes over tens of metres), not per pixel
+   if(MUNDO)sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
+uniform vec4 uZ[4];uniform float uZN;uniform vec2 uOrigin;varying vec3 vZone;`).replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+{vec2 q=(modelMatrix*vec4(transformed,1.)).xz+uOrigin;float fo=0.,de=0.,ws=0.,dF=1e4;
+ for(int i=0;i<4;i++){if(float(i)>=uZN)break;vec4 z=uZ[i];float d=length(q-z.xy),x=d/60.;x*=x;float w=1./(1.+x*x);fo+=w*z.z;de+=w*z.w;ws+=w;if(z.z>.5)dF=min(dF,d);}
+ vZone=vec3(fo/ws,de/ws,dF);}`);
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
 varying vec3 vWP;uniform sampler2D uMask;uniform vec4 uZ[4];uniform float uZN;uniform vec2 uOrigin;uniform vec3 uMaskBox;
 #ifdef WORLD
-// world coordinates run to hundreds of metres: an integer hash of the lattice point (exact, so two cells sharing a
-// corner always agree; a float hash gave seams and blocks there)
-float h2(vec2 p){uvec2 x=uvec2(ivec2(floor(p+.5))+ivec2(1<<20));uvec2 q=1103515245u*((x>>1u)^x.yx);uint n=1103515245u*(q.x^(q.y>>3u));return float(n)*(1./4294967295.);}
+// world coordinates run to hundreds of metres: value noise read from a 256x256 table of random values (one filtered
+// read; exact, where a sin hash makes blocks and a float hash seams, and far cheaper than an integer hash on a weak GPU)
+uniform sampler2D uNoise;varying vec3 vZone;
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uNoise,(i+f+.5)/256.).r;}
 #else
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-#endif
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
+#endif
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+vec2(1.7,9.2);a*=.5;}return s;}
 vec3 lin(vec3 c){return pow(c,vec3(2.2));}
 // Siroco's clay: a hash without sin (stays exact far from the centre) and the edges of cells, for plates of dried mud
@@ -758,9 +769,13 @@ vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));q+=dot(q,q.yzx
 float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=vec2(float(x),float(y)),q=o+h22(i+o)*.85-f;float d=dot(q,q);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}return sqrt(d2)-sqrt(d1);}`).replace('#include <map_fragment>',`
  vec2 wp=vWP.xz+uOrigin;
  // which region's floor: the nearest wins, blended over the way between two of them
+ #ifdef WORLD
+ float fo=vZone.x,de=vZone.y,dF=vZone.z;
+ #else
  float fo=0.,de=0.,ws=0.,dF=1e4;
  for(int i=0;i<4;i++){if(float(i)>=uZN)break;vec4 z=uZ[i];float d=length(wp-z.xy),w=1./(1.+pow(d/60.,4.));fo+=w*z.z;de+=w*z.w;ws+=w;if(z.z>.5)dF=min(dF,d);}
  fo/=ws;de/=ws;
+ #endif
  float big=fbm(wp*.05),mid=fbm(wp*.16+7.),fine=vn(wp*1.7),tuft=vn(wp*6.5);
  vec3 grass=mix(lin(vec3(.29,.44,.19)),lin(vec3(.46,.58,.24)),smoothstep(.3,.7,big));
  grass=mix(grass,lin(vec3(.62,.64,.31)),smoothstep(.56,.8,mid)*.6);
@@ -769,11 +784,14 @@ float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<
  // forest floor: deeper, cooler moss with drifts of fallen leaves
  grass*=mix(vec3(1.),vec3(.58,.7,.64),fo);
  vec3 litter=mix(lin(vec3(.52,.38,.2)),lin(vec3(.4,.27,.15)),fine)*(.9+.1*tuft);
- grass=mix(grass,litter,smoothstep(.5,.7,fbm(wp*.3+3.))*.7*fo);
- // Siroco: warm sand in long wind ripples, rusty drifts, and flats of pale cracked clay
+ if(fo>0.)grass=mix(grass,litter,smoothstep(.5,.7,fbm(wp*.3+3.))*.7*fo);
+ // Siroco: warm sand in long wind ripples, rusty drifts, and flats of pale cracked clay. (Each look is only worked out
+ // where it shows: a weak GPU spent most of a frame on the desert under the camp's grass.)
+ vec3 sand=vec3(0.);
+ if(de>0.){
  vec2 wr=vec2(dot(wp,vec2(.94,.34)),dot(wp,vec2(-.34,.94)));
  float rip=sin(wr.x*2.2+fbm(wp*.22)*7.)*.5+.5;
- vec3 sand=mix(lin(vec3(.8,.62,.41)),lin(vec3(.88,.74,.53)),smoothstep(.3,.72,big));
+ sand=mix(lin(vec3(.8,.62,.41)),lin(vec3(.88,.74,.53)),smoothstep(.3,.72,big));
  sand=mix(sand,lin(vec3(.76,.53,.34)),smoothstep(.58,.82,mid)*.5);
  sand*=.94+.08*rip*smoothstep(.78,.45,mid)+.04*fine;
  float pan=smoothstep(.6,.67,fbm(wp*.05+vec2(4.,9.)));
@@ -781,28 +799,38 @@ float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<
  float crack=smoothstep(.07,.015,ce);
  vec3 clay=lin(vec3(.78,.65,.5))*(.93+.08*plate+.03*fine);clay=mix(clay,lin(vec3(.56,.43,.31)),crack*.85);
  grass=mix(grass,mix(sand,clay,pan*.9),de);
- float m=texture2D(uMask,vec2((wp.x-uMaskBox.x)/uMaskBox.z,1.-(wp.y-uMaskBox.y)/uMaskBox.z)).r,edge=m+(fbm(wp*.7)-.5)*.32;
+ }
+ // trodden earth: the edge noise moves it by at most .16, so far from the mask there is neither earth nor its rim
+ float m=texture2D(uMask,vec2((wp.x-uMaskBox.x)/uMaskBox.z,1.-(wp.y-uMaskBox.y)/uMaskBox.z)).r,edge=m-1.;
+ if(m>.13)edge=m+(fbm(wp*.7)-.5)*.32;
  float dirtA=smoothstep(.40,.47,edge),rim=smoothstep(.30,.40,edge)*(1.-dirtA);
+ vec3 col=grass;
+ if(dirtA>0.){
  float worn=fbm(wp*.45),grit=vn(wp*9.),tufts=smoothstep(.72,.8,fbm(wp*1.3+3.))*smoothstep(.75,.55,edge);
  vec3 dirt=mix(lin(vec3(.66,.55,.38)),lin(vec3(.50,.40,.28)),worn);
  dirt=mix(dirt,lin(vec3(.42,.34,.24)),smoothstep(.62,.78,fbm(wp*.9+11.))*.5);
  dirt*=.92+.1*fine+.06*step(.86,grit);
  dirt=mix(dirt,grass,tufts*.85);
- dirt=mix(dirt,sand*vec3(.88,.84,.8),de);
- vec3 col=mix(grass,dirt,dirtA);col*=1.-rim*.28;
+ if(de>0.)dirt=mix(dirt,sand*vec3(.88,.84,.8),de);
+ col=mix(grass,dirt,dirtA);}
+ col*=1.-rim*.28;
  // relief, painted rather than lit: a sunny grass top, a bank of layered earth where the slope is steep, a darker foot
  vec3 nW=normalize(cross(dFdx(vWP),dFdy(vWP)));float up=abs(nW.y),hy=max(vWP.y,0.);
- float steep=smoothstep(.82,.55,up+(fbm(wp*.8+vec2(0.,hy*2.))-.5)*.18);
- vec3 bank=mix(lin(vec3(.62,.47,.31)),lin(vec3(.44,.33,.23)),fbm(vec2(wp.x-wp.y,hy*4.)*.9));
+ // (only above 5 cm: on the flat walkable ground none of it shows)
+ float steep=0.;vec3 bank=vec3(0.);
+ if(hy>.05){
+ steep=smoothstep(.82,.55,up+(fbm(wp*.8+vec2(0.,hy*2.))-.5)*.18);
+ bank=mix(lin(vec3(.62,.47,.31)),lin(vec3(.44,.33,.23)),fbm(vec2(wp.x-wp.y,hy*4.)*.9));
  bank*=.93+.07*smoothstep(.35,.65,fract(hy*1.3+fbm(wp*.35)*1.4));
  // Siroco: banks of layered sandstone, pale and rust bands
- bank=mix(bank,mix(lin(vec3(.88,.62,.4)),lin(vec3(.7,.43,.29)),smoothstep(.35,.65,fract(hy*.9+fbm(wp*.3)*.8)))*(.94+.06*fine),de);
- col=mix(col,mix(lin(vec3(.62,.75,.30)),lin(vec3(.95,.84,.64)),de),smoothstep(.6,2.2,hy)*(1.-steep)*.45);
+ if(de>0.)bank=mix(bank,mix(lin(vec3(.88,.62,.4)),lin(vec3(.7,.43,.29)),smoothstep(.35,.65,fract(hy*.9+fbm(wp*.3)*.8)))*(.94+.06*fine),de);
+ }
+ if(hy>.6)col=mix(col,mix(lin(vec3(.62,.75,.30)),lin(vec3(.95,.84,.64)),de),smoothstep(.6,2.2,hy)*(1.-steep)*.45);
  col*=1.-.3*smoothstep(.98,.85,up)*(1.-smoothstep(0.,.9,hy));
- col=mix(col,bank,steep*smoothstep(.05,.35,hy));
+ if(hy>.05)col=mix(col,bank,steep*smoothstep(.05,.35,hy));
  // Profundezas: the canopy's dappled, cooler shade over the forest floor; the arena's clearing stays in the sun
- float canopy=smoothstep(22.,30.,dF)*fo,dap=smoothstep(.38,.62,fbm(wp*.16+vec2(7.,2.)));
- col*=mix(vec3(1.),mix(vec3(.55,.6,.64),vec3(.96),dap),canopy);
+ float canopy=smoothstep(22.,30.,dF)*fo;
+ if(canopy>0.){float dap=smoothstep(.38,.62,fbm(wp*.16+vec2(7.,2.)));col*=mix(vec3(1.),mix(vec3(.55,.6,.64),vec3(.96),dap),canopy);}
  diffuseColor.rgb*=col;`);
   };
   if(MUNDO)mat.defines={WORLD:''};mat.customProgramCacheKey=()=>MUNDO?'painted-ground-w':'painted-ground';
