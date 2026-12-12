@@ -489,7 +489,7 @@ export class World{
   // portals to the neighbouring regions: north leads on, south leads back
   // in the continuous world a joined neighbour is reached by a trail: no portal, the same ground kept clear where it was
   const i=BIOME_ORDER.indexOf(id),gates:T.Vector3[]=[];
-  const gate=(p:T.Vector3,to:BiomeId,dir:1|-1)=>{if(this.worldOn&&TRAILS.some(t=>(t.a===id&&t.b===to)||(t.b===id&&t.a===to)))gates.push(p);else this.portal(p,to,dir);};
+  const gate=(p:T.Vector3,to:BiomeId,dir:1|-1)=>{if(this.worldOn&&TRAILS.some(t=>(t.a===id&&t.b===to)||(t.b===id&&t.a===to))){gates.push(p);this.signpost(p.z<0?3.6:-3.6,p.z<0?-29:29,to,dir);}else this.portal(p,to,dir);};
   if(i<BIOME_ORDER.length-1)gate(new T.Vector3(0,0,-ARENA+5),BIOME_ORDER[i+1],1);
   if(i>0)gate(new T.Vector3(0,0,ARENA-5),BIOME_ORDER[i-1],-1);
   const clear=[...this.portals.map(pt=>pt.pos),...gates];
@@ -556,6 +556,21 @@ export class World{
    }
    if(kind==='elm')this.canopy(list,src.size,grp);
   }
+ }
+ // where a trail leaves a region: a wooden signpost beside it with the name of the region it leads to (both faces)
+ private signpost(x:number,z:number,to:BiomeId,dir:1|-1){
+  const g=new T.Group();g.position.set(x,0,z);g.rotation.y=dir===1?0:Math.PI;this.group.add(g);
+  const wood=new T.MeshStandardMaterial({color:'#6b4a2e',roughness:.95});
+  const post=new T.Mesh(new T.CylinderGeometry(.09,.11,2.4,7),wood);post.position.y=1.2;post.castShadow=true;g.add(post);
+  const cv=document.createElement('canvas');cv.width=512;cv.height=128;const c=cv.getContext('2d')!;
+  c.fillStyle='#8a6440';c.fillRect(0,0,512,128);c.fillStyle='rgba(60,38,20,.35)';for(let i=0;i<9;i++)c.fillRect(0,10+i*13+(i%3),512,2);
+  c.fillStyle='#f3e3c2';c.font='bold 46px Georgia,serif';c.textAlign='center';c.textBaseline='middle';
+  const name=BIOMES[to].name.replace(/ d[oa] .*/,'');c.fillText(name+'  \u2192',256,66);
+  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;
+  const face=new T.MeshStandardMaterial({map:tex,roughness:.9});
+  const board=new T.Mesh(new T.BoxGeometry(2.3,.58,.08),[wood,wood,wood,wood,face,face]);board.position.set(.75,2.05,0);board.rotation.y=-.35;board.castShadow=true;g.add(board);
+  if(PAINTED)ink(post,INK,INK_W);
+  this.colliders.push({x,z,r:.35});
  }
  // full crown for Tree Small 02, as in the first 3D: two crossed cards baked offline from the complete tree
  // (tree-canopy-0/1.webp) around the reduced trunk, lit from above so both cards match

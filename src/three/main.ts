@@ -635,7 +635,7 @@ function enter(){
   mode='play';document.body.classList.add('play');document.body.classList.remove('creator');
   document.body.classList.toggle('astral',cls()==='astral');
   if(!enemies.length)populate();
-  placeSites();if(world.biome==='springs'&&journal.goals.has('shelter-built'))settle();pos.set(0,0,0);heading=Math.PI;gstats=gear.stats();hero.setArmour(wornArmour(gear));hpMax=gear.maxHp(kit().hp);hp=hpMax;potionReady=0;mana=cls()==='xenobinder'?35:100;dead=false;kills=0;element='energy';hero.setGlow(ELEMENT_COLORS.energy);syncPet();if(pet){pet.restore();pet.g.position.set(1.2,0,1);}shieldUntil=0;sealPortals();renderBiomes();hud();spawnT=1.5;labelButtons();firstHelp();refreshMarkers();renderTracker();maybeAutoJoin();if(net.on)net.profile(myProfile());sound.music(world.biome);sound.ambient(world.biome);
+  placeSites();if(world.biome==='springs'&&journal.goals.has('shelter-built'))settle();pos.set(0,0,0);heading=Math.PI;if(MUNDO&&q.get('mundo')==='trilha'&&world.biome==='camp'){pos.set(1,0,-20);heading=Math.PI;}gstats=gear.stats();hero.setArmour(wornArmour(gear));hpMax=gear.maxHp(kit().hp);hp=hpMax;potionReady=0;mana=cls()==='xenobinder'?35:100;dead=false;kills=0;element='energy';hero.setGlow(ELEMENT_COLORS.energy);syncPet();if(pet){pet.restore();pet.g.position.set(pos.x+1.2,0,pos.z+1);}shieldUntil=0;sealPortals();renderBiomes();hud();spawnT=1.5;labelButtons();firstHelp();refreshMarkers();renderTracker();maybeAutoJoin();if(net.on)net.profile(myProfile());sound.music(world.biome);sound.ambient(world.biome);
 }
 $('go').onclick=confirmCreator;
 // walking into a portal carries the expedition to the neighbouring region
