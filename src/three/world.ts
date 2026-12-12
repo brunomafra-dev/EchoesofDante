@@ -13,7 +13,7 @@ import {ink,type SpeciesId} from './creatures';
 import {buildShuttle,buildShelter,buildProps,CAMP,shelterPoint,shuttlePoint,type Service} from './camp';
 import {LAYOUT,DOMAIN,propCollider,type Mound,type Prop} from './layout';
 import {columnCactus,barrelCactus,pearCactus,ribcage} from './desert';
-import {WORLD_ZONES,TRAILS,zoneAt,walkDist,walkBack,rimAt,trailNear,worldBox,type Trail} from './worldmap';
+import {WORLD_ZONES,TRAILS,zoneAt,walkDist,walkBack,rimAt,trailNear,type Trail} from './worldmap';
 
 // Regions of Dante: scanned ground and nature (Poly Haven, CC0), procedural alien flora,
 // lava, water, ice and dunes, ambient particles, plus the dark ARPG post-processing.
@@ -147,6 +147,7 @@ function recolorShader(sh:{uniforms:Record<string,T.IUniform>;fragmentShader:str
 }
 // regions already drawn in the painted style (?estilo=pintado); the others keep the earlier look
 const PAINT_IDS=new Set<BiomeId>(['camp','domain','dunes']);
+const CHUNK=60;   // side of a block of the continuous world's ground, in metres
 const WHITE=new T.Color('#ffffff');
 // the continuous world's noise table: 256x256 random values, wrapping, filtered (see the painted ground)
 let noise:T.DataTexture|null=null;
@@ -198,9 +199,32 @@ export class World{
  // sits at the origin (floating origin: the game keeps its region coordinates, the others are drawn where the Atlas puts
  // them). hOff is where the origin of the coordinates in use lies in the world, while a region is built and during play.
  private home:T.Group;private fx=new T.Group();private zones:Map<BiomeId,Zone>|null=null;private worldOn=false;
- private hOff={x:0,z:0};origin:{x:number;z:number}|null=null;private trailG:T.Group|null=null;private terrain:T.BufferGeometry|null=null;
+ private hOff={x:0,z:0};origin:{x:number;z:number}|null=null;
  private maskBox={x:-150,z:-150,L:300};private locked=new Set<BiomeId>();
+ private renderer:T.WebGLRenderer;private camera:T.PerspectiveCamera;
+ /** the frame is drawn straight to the screen (light quality), not through the post-processing chain */
+ direct=false;
+ /** a region began loading in the background (the game prepares its creatures' shaders) */
+ onZoneLoaded:((id:BiomeId)=>void)|null=null;
+ /** compiles what obj draws with now, for the way frames are drawn (the chain draws into its own buffer: other shader
+  * variants than the screen's); returns the programs it made or will use */
+ compileNow(obj:T.Object3D=this.scene){
+  const was=this.renderer.getRenderTarget();this.renderer.setRenderTarget(this.direct?null:this.composer.readBuffer);
+  try{return [...this.renderer.compile(obj,this.camera,this.scene)];}finally{this.renderer.setRenderTarget(was);}
+ }
+ /** compiles obj's shaders in the background and resolves once they are ready and each has been read back from the GPU,
+  * one a tick (that first read can take 100 ms on a weak PC): drawn afterwards, obj costs no compile in a frame */
+ warm(obj:T.Object3D){
+  type Prog={isReady():boolean;getUniforms():unknown;getAttributes():unknown};
+  const progs=[...new Set(this.compileNow(obj).map(m=>(this.renderer.properties.get(m) as {currentProgram?:Prog}).currentProgram).filter((p):p is Prog=>!!p))];
+  const t0=performance.now();let used=0;
+  return new Promise<void>(res=>{const step=()=>{
+   if(performance.now()-t0<8000&&!progs.every(p=>p.isReady())){setTimeout(step,30);return;}
+   if(used<progs.length){const p=progs[used++];p.getUniforms();p.getAttributes();setTimeout(step,30);return;}
+   res();};step();});
+ }
  constructor(renderer:T.WebGLRenderer,camera:T.PerspectiveCamera){
+  this.renderer=renderer;this.camera=camera;
   this.pmrem=new T.PMREMGenerator(renderer);
   const sc=this.scene;sc.background=new T.Color('#10151d');sc.fog=new T.FogExp2('#10151d',.03);
   sc.add(this.hemi);
@@ -249,7 +273,7 @@ export class World{
  // rebuild everything that belongs to a region
  setBiome(id:BiomeId){
   // the continuous world: its regions are built once and the hero's becomes the origin
-  if(MUNDO&&WORLD_ZONES.includes(id)){if(!this.zones)this.buildWorld();this.enter(id);return;}
+  if(MUNDO&&WORLD_ZONES.includes(id)){if(!this.zones)this.startWorld(id);this.enter(id);return;}
   if(this.zones)this.dropWorld();
   this.biome=id;const b=BIOMES[id],tok=++this.token;
   this.clearGroup(this.group);this.colliders.length=0;this.flameSpots.length=0;this.glows=[];this.surfaces=[];this.portals=[];this.portalMats=[];this.portalLook.clear();this.air=null;this.leaves=null;this.airKind=b.ambient;
@@ -287,47 +311,147 @@ export class World{
  // the ground shader's regions (centre, forest floor, desert), in world coordinates
  private setZones(list:{x:number;z:number;f:number;d:number}[]){const u=this.groundU.uZ.value;list.forEach((z,i)=>u[i].set(z.x,z.z,z.f,z.d));this.groundU.uZN.value=list.length;}
  // ---------- the continuous world (?mundo) ----------
- private buildWorld(){
-  const tok=++this.token;this.clearGroup(this.group);this.colliders=[];this.flameSpots=[];this.glows=[];this.surfaces=[];this.portals=[];this.portalMats=[];this.portalLook=new Map();this.air=null;this.leaves=null;
-  this.worldOn=true;this.relief=true;const B=worldBox();this.maskBox={x:B.x,z:B.z,L:B.L};this.drawMask();
-  this.zones=new Map();
-  for(const id of WORLD_ZONES){
-   const c=zoneAt(id),z:Zone={id,group:new T.Group(),colliders:[],flameSpots:[],portals:[],portalLook:new Map(),habitats:[],hillocks:[]};
-   this.group=z.group;this.colliders=z.colliders;this.flameSpots=z.flameSpots;this.portals=z.portals;this.portalLook=z.portalLook;this.hillocks=[];this.hOff={x:c.x,z:c.z};this.biome=id;
-   this.fire.set(CAMP.fire.x,0,CAMP.fire.z);this.buildRegion(id,tok);z.habitats=this.habitats;z.hillocks=this.hillocks;this.scene.add(z.group);this.zones.set(id,z);
-  }
-  this.group=this.home;this.hOff={x:0,z:0};this.hillocks=[];
-  this.trailG=new T.Group();this.scene.add(this.trailG);this.trailFlora(tok);
-  this.groundMesh.geometry=this.terrainGeo();this.groundMesh.material=this.paintedGround();this.sky.visible=true;
-  this.setZones(WORLD_ZONES.map(id=>{const c=zoneAt(id);return{x:c.x,z:c.z,f:id==='domain'?1:0,d:id==='dunes'?1:0};}));
-  this.bloom.threshold=1.6;this.bloom.strength=.3;this.sunOff.set(-17,20,12);this.origin=null;
+ // Zones load on demand: the hero's and its trail neighbours, a new one in the background while the hero walks; one no
+ // longer wanted is dropped 20 s later (so walking back and forth across a trail's middle does not rebuild it). The
+ // ground is in 60 m blocks on a fixed world grid, each with its own piece of the trodden-earth mask, a block a frame.
+ private trails=new Map<Trail,T.Group>();private chunks=new Map<string,{mesh:T.Mesh;tex:T.CanvasTexture}>();private groundG=new T.Group();
+ private chunkQ:string[]=[];private zoneQ:BiomeId[]=[];private unwanted=new Map<BiomeId,number>();private focusW={x:0,z:0};private worldTok=0;
+ private wantZones(id:BiomeId){const s=new Set<BiomeId>([id]);for(const t of TRAILS){if(t.a===id)s.add(t.b);if(t.b===id)s.add(t.a);}return s;}
+ private startWorld(id:BiomeId){
+  this.worldTok=++this.token;this.clearGroup(this.group);this.colliders=[];this.flameSpots=[];this.glows=[];this.surfaces=[];this.portals=[];this.portalMats=[];this.portalLook=new Map();this.air=null;this.leaves=null;
+  this.worldOn=true;this.relief=true;this.zones=new Map();this.origin=null;this.focusW=zoneAt(id);
+  this.groundMesh.visible=false;this.scene.add(this.groundG);this.sky.visible=true;
+  this.bloom.threshold=1.6;this.bloom.strength=.3;this.sunOff.set(-17,20,12);
+  for(const z of this.wantZones(id))this.loadZone(z);
+  this.syncChunks(true);
+ }
+ // builds a region where the Atlas puts it: at once (now), or a step a frame (stream); its own lists are bound while a
+ // step runs (buildRegion writes into this.colliders and the rest) and what the game is using is put back after
+ private building:{id:BiomeId;z:Zone;it:Generator<void,void,void>}|null=null;
+ private loadZone(id:BiomeId,now=!this.origin){
+  const zs=this.zones!;if(zs.has(id))return;
+  if(this.building&&(this.building.id===id||now))while(!this.buildStep()){/* finish it */}
+  if(zs.has(id))return;
+  const z:Zone={id,group:new T.Group(),colliders:[],flameSpots:[],portals:[],portalLook:new Map(),habitats:[],hillocks:[]};
+  this.building={id,z,it:this.regionSteps(id,this.worldTok)};
+  if(now)while(!this.buildStep()){/* all at once */}
+ }
+ private buildStep(){
+  const B=this.building!,z=B.z,c=zoneAt(B.id);
+  const keep={g:this.group,col:this.colliders,fl:this.flameSpots,po:this.portals,pl:this.portalLook,hab:this.habitats,hil:this.hillocks,h:this.hOff,b:this.biome};
+  this.group=z.group;this.colliders=z.colliders;this.flameSpots=z.flameSpots;this.portals=z.portals;this.portalLook=z.portalLook;this.habitats=z.habitats;this.hillocks=z.hillocks;this.hOff={x:c.x,z:c.z};this.biome=B.id;
+  this.fire.set(CAMP.fire.x,0,CAMP.fire.z);
+  let done=false;
+  try{done=!!B.it.next().done;}finally{
+   z.habitats=this.habitats;z.hillocks=this.hillocks;
+   this.group=keep.g;this.colliders=keep.col;this.flameSpots=keep.fl;this.portals=keep.po;this.portalLook=keep.pl;this.habitats=keep.hab;this.hillocks=keep.hil;this.hOff=keep.h;this.biome=keep.b;}
+  if(done){this.building=null;this.finishZone(z);}
+  return done;
+ }
+ private finishZone(z:Zone){
+  const zs=this.zones!,id=z.id;zs.set(id,z);
+  // during play the new region waits off stage until its shaders are ready (it lies a trail away, out of sight)
+  if(this.origin){void this.warm(z.group).then(()=>{if(!z.group.userData.dropped)this.scene.add(z.group);});this.onZoneLoaded?.(id);}else this.scene.add(z.group);
+  // the trails whose two ends are both loaded now
+  TRAILS.forEach((t,i)=>{if(!this.trails.has(t)&&zs.has(t.a)&&zs.has(t.b)){const g=new T.Group();this.scene.add(g);this.trails.set(t,g);this.trailFlora(t,i,g);}});
+  this.zonesChanged();
+  if(this.origin){if(!this.wantZones(this.biome).has(id))this.unwanted.set(id,0);this.syncChunks(false);}
+ }
+ private dropZone(id:BiomeId){
+  const zs=this.zones!,z=zs.get(id);if(!z)return;
+  z.group.userData.dropped=true;this.clearGroup(z.group);this.scene.remove(z.group);zs.delete(id);
+  this.glows=this.glows.filter(g=>{let o:T.Object3D|null=g.m;while(o&&o!==z.group)o=o.parent;return !o;});
+  for(const [t,g] of this.trails)if(t.a===id||t.b===id){g.userData.dropped=true;this.clearGroup(g);this.scene.remove(g);this.trails.delete(t);}
+  this.zonesChanged();
+ }
+ // the ground shader's regions and the merged lists follow what is loaded
+ private zonesChanged(){
+  this.setZones([...this.zones!.keys()].slice(0,4).map(id=>{const c=zoneAt(id);return{x:c.x,z:c.z,f:id==='domain'?1:0,d:id==='dunes'?1:0};}));
+  if(this.origin)this.link();
  }
  private dropWorld(){
-  for(const z of this.zones!.values()){this.clearGroup(z.group);this.scene.remove(z.group);}
-  if(this.trailG){this.clearGroup(this.trailG);this.scene.remove(this.trailG);this.trailG=null;}
+  for(const z of this.zones!.values()){z.group.userData.dropped=true;this.clearGroup(z.group);this.scene.remove(z.group);}
+  for(const g of this.trails.values()){g.userData.dropped=true;this.clearGroup(g);this.scene.remove(g);}this.trails.clear();
+  for(const k of [...this.chunks.keys()])this.dropChunk(k);this.scene.remove(this.groundG);this.groundMesh.visible=true;this.chunkQ=[];this.zoneQ=[];this.unwanted.clear();this.building=null;
   this.clearGroup(this.fx);this.zones=null;this.worldOn=false;this.origin=null;this.hOff={x:0,z:0};this.group=this.home;
   this.colliders=[];this.flameSpots=[];this.portals=[];this.portalLook=new Map();this.habitats=[];this.hillocks=[];
-  this.groundMesh.position.set(0,0,0);this.groundU.uOrigin.value.set(0,0);this.maskBox={x:-150,z:-150,L:300};
+  this.groundU.uOrigin.value.set(0,0);this.maskBox={x:-150,z:-150,L:300};
  }
  /** make a joined region the origin; returns how far the origin moved (subtract it from positions kept by the game) */
  enter(id:BiomeId){
-  const zs=this.zones!,c=zoneAt(id),off=this.origin?{x:c.x-this.origin.x,z:c.z-this.origin.z}:{x:0,z:0};
-  this.origin={x:c.x,z:c.z};this.hOff=this.origin;this.biome=id;
-  this.colliders=[];this.flameSpots=[];this.hillocks=[];
-  for(const [zid,z] of zs){const p=zoneAt(zid),dx=p.x-c.x,dz=p.z-c.z;z.group.position.set(dx,0,dz);
-   for(const k of z.colliders)this.colliders.push({x:k.x+dx,z:k.z+dz,r:k.r});
-   for(const f of z.flameSpots)this.flameSpots.push({p:new T.Vector3(f.p.x+dx,f.p.y,f.p.z+dz),s:f.s});
-   for(const m of z.hillocks)this.hillocks.push({...m,x:m.x+dx,z:m.z+dz});}
-  this.trailG?.position.set(-c.x,0,-c.z);this.groundMesh.position.set(-c.x,0,-c.z);this.groundU.uOrigin.value.set(c.x,c.z);
-  const z=zs.get(id)!;this.habitats=z.habitats;this.portals=z.portals;this.portalLook=z.portalLook;
+  if(!this.zones!.has(id)){this.zoneQ=this.zoneQ.filter(q=>q!==id);this.loadZone(id,true);}
+  const c=zoneAt(id),off=this.origin?{x:c.x-this.origin.x,z:c.z-this.origin.z}:{x:0,z:0};
+  this.origin={x:c.x,z:c.z};this.hOff=this.origin;this.biome=id;this.link();
+  const z=this.zones!.get(id)!;if(!z.group.parent)this.scene.add(z.group);this.habitats=z.habitats;this.portals=z.portals;this.portalLook=z.portalLook;
   this.applyLook(lookOf(id));(this.grade.uniforms.paint as {value:number}).value=lookOf(id).paint;
   // the air of the region one is in
   this.clearGroup(this.fx);this.air=null;this.leaves=null;this.airKind=BIOMES[id].ambient;this.makeAir(this.airKind);
+  // what the new region wants: its neighbours load in the background, the ones no longer wanted wait to be dropped
+  const want=this.wantZones(id);
+  for(const k of this.zones!.keys())if(want.has(k))this.unwanted.delete(k);else if(!this.unwanted.has(k))this.unwanted.set(k,0);
+  for(const k of want)if(!this.zones!.has(k)&&!this.zoneQ.includes(k))this.zoneQ.push(k);
+  // a jump (the region chips, a new game) needs the ground under the hero at once; walking in, it is there already
+  this.focusW={x:c.x,z:c.z};this.syncChunks(false);this.flushChunks(90);
   return off;
+ }
+ // the loaded regions, trails and ground drawn around the region in use, and their colliders in its coordinates
+ private link(){
+  const c=this.origin!;this.colliders=[];this.flameSpots=[];this.hillocks=[];
+  for(const [zid,z] of this.zones!){const p=zoneAt(zid),dx=p.x-c.x,dz=p.z-c.z;z.group.position.set(dx,0,dz);
+   for(const k of z.colliders)this.colliders.push({x:k.x+dx,z:k.z+dz,r:k.r});
+   for(const f of z.flameSpots)this.flameSpots.push({p:new T.Vector3(f.p.x+dx,f.p.y,f.p.z+dz),s:f.s});
+   for(const m of z.hillocks)this.hillocks.push({...m,x:m.x+dx,z:m.z+dz});}
+  for(const g of this.trails.values())g.position.set(-c.x,0,-c.z);
+  this.groundG.position.set(-c.x,0,-c.z);this.groundU.uOrigin.value.set(c.x,c.z);
+ }
+ // one step of the background work a frame: a region, or else a block of ground; regions left behind are dropped
+ private stream(dt:number){
+  if(!this.zones)return;
+  for(const [id,t] of this.unwanted){const n=t+dt;if(n>20){this.unwanted.delete(id);this.dropZone(id);this.syncChunks(false);}else this.unwanted.set(id,n);}
+  if(this.building){this.buildStep();return;}
+  if(this.zoneQ.length){this.loadZone(this.zoneQ.shift()!,false);return;}
+  const k=this.chunkQ.shift();if(k&&!this.chunks.has(k))this.buildChunk(k);
+ }
+ /** tests: the loading as it stands, and finishing it at once (the dropping included) */
+ streamState(){return{zones:[...(this.zones?.keys()??[])],trails:this.trails.size,chunks:this.chunks.size,queued:this.chunkQ.length+this.zoneQ.length+(this.building?1:0),leaving:[...this.unwanted.keys()]};}
+ settle(){if(!this.zones)return;for(const id of [...this.unwanted.keys()]){this.unwanted.delete(id);this.dropZone(id);}if(this.building)while(!this.buildStep()){/* finish it */}while(this.zoneQ.length)this.loadZone(this.zoneQ.shift()!,true);this.syncChunks(true);}
+ // ---------- the ground in blocks ----------
+ private chunkKeys(){
+  const out=new Set<string>(),add=(x0:number,x1:number,z0:number,z1:number)=>{for(let i=Math.floor(x0/CHUNK);i<=Math.floor(x1/CHUNK);i++)for(let j=Math.floor(z0/CHUNK);j<=Math.floor(z1/CHUNK);j++)out.add(i+','+j);};
+  for(const id of this.zones!.keys()){const c=zoneAt(id);add(c.x-150,c.x+150,c.z-150,c.z+150);}
+  for(const t of this.trails.keys())for(let i=0;i<t.pts.length;i+=10){const p=t.pts[i];add(p.x-60,p.x+60,p.z-60,p.z+60);}
+  return out;
+ }
+ // drops the blocks no loaded region needs; queues (now: builds) the missing ones, nearest to the hero first
+ private syncChunks(now:boolean){
+  const want=this.chunkKeys();for(const k of [...this.chunks.keys()])if(!want.has(k))this.dropChunk(k);
+  const f=this.focusW,d=(k:string)=>{const [i,j]=k.split(',').map(Number);return Math.hypot((i+.5)*CHUNK-f.x,(j+.5)*CHUNK-f.z);};
+  this.chunkQ=[...want].filter(k=>!this.chunks.has(k)).sort((a,b)=>d(a)-d(b));
+  if(now)this.flushChunks(1e9);
+ }
+ private flushChunks(r:number){const f=this.focusW;this.chunkQ=this.chunkQ.filter(k=>{const [i,j]=k.split(',').map(Number);
+  if(Math.hypot((i+.5)*CHUNK-f.x,(j+.5)*CHUNK-f.z)>r)return true;this.buildChunk(k);return false;});}
+ private dropChunk(k:string){const c=this.chunks.get(k);if(!c)return;c.mesh.geometry.dispose();(c.mesh.material as T.Material).dispose();c.tex.dispose();this.groundG.remove(c.mesh);this.chunks.delete(k);}
+ // heights from the world's land (the same at a shared edge, so the blocks meet), normals from the slope around each
+ // point (not from the block's own triangles, which would light the edges differently)
+ private buildChunk(k:string){
+  const [ci,cj]=k.split(',').map(Number),step=LITE?3:2,n=CHUNK/step,x0=ci*CHUNK,z0=cj*CHUNK,W=n+3,H=new Float32Array(W*W);
+  for(let a=0;a<W;a++)for(let b=0;b<W;b++)H[a*W+b]=rimAt(x0+(b-1)*step,z0+(a-1)*step);
+  const V=n+1,pos=new Float32Array(V*V*3),nor=new Float32Array(V*V*3),idx=new Uint16Array(n*n*6);
+  for(let a=0;a<V;a++)for(let b=0;b<V;b++){const h=(r:number,c:number)=>H[(a+1+r)*W+b+1+c],o=(a*V+b)*3;
+   pos[o]=x0+b*step;pos[o+1]=h(0,0);pos[o+2]=z0+a*step;
+   const nx=-(h(0,1)-h(0,-1))/(2*step),nz=-(h(1,0)-h(-1,0))/(2*step),l=Math.hypot(nx,1,nz);nor[o]=nx/l;nor[o+1]=1/l;nor[o+2]=nz/l;}
+  let q=0;for(let a=0;a<n;a++)for(let b=0;b<n;b++){const i0=a*V+b,i1=i0+1,i2=i0+V,i3=i2+1;idx[q++]=i0;idx[q++]=i2;idx[q++]=i1;idx[q++]=i1;idx[q++]=i2;idx[q++]=i3;}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(nor,3));g.setIndex(new T.BufferAttribute(idx,1));g.computeBoundingSphere();
+  // the mask's texel centres sit on the block's edges, so two blocks read the same value where they meet
+  const N=LITE?128:256,hp=CHUNK/(2*(N-1)),box=new T.Vector3(x0-hp,z0-hp,CHUNK+2*hp),cv=document.createElement('canvas');cv.width=cv.height=N;
+  this.worldMask(cv.getContext('2d')!,N,{x:box.x,z:box.y,L:box.z});
+  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.NoColorSpace;
+  const mesh=new T.Mesh(g,this.paintedGround(tex,box));mesh.receiveShadow=true;this.groundG.add(mesh);this.chunks.set(k,{mesh,tex});
  }
  /** the joined region the hero has walked into (more than halfway along the trail), if not the current one */
  crossing(p:T.Vector3):BiomeId|null{
-  if(!this.zones||!this.origin)return null;const w=this.weights(p);return w.other&&w.k>.6?w.other:null;
+  if(!this.zones||!this.origin)return null;const w=this.weights(p);return w.other&&w.k>.6&&this.zones.has(w.other)?w.other:null;
  }
  private weights(p:T.Vector3){
   const wx=p.x+this.origin!.x,wz=p.z+this.origin!.z;let other:BiomeId|null=null,bw=0,cw=0;
@@ -339,7 +463,8 @@ export class World{
  /** where to walk to follow the trail toward a joined region: a point a little ahead along it, or null */
  trailGuide(to:BiomeId,p:T.Vector3){
   if(!this.zones||!this.origin)return null;const t=TRAILS.find(x=>(x.a===this.biome&&x.b===to)||(x.b===this.biome&&x.a===to));if(!t)return null;
-  const n=trailNear(t,p.x+this.origin.x,p.z+this.origin.z),fwd=t.b===to,i=Math.max(0,Math.min(t.pts.length-1,n.i+(fwd?9:-8))),q=t.pts[i];
+  // off the trail (in the region still) aim just ahead of its nearest point, so the way never cuts across a hillside
+  const n=trailNear(t,p.x+this.origin.x,p.z+this.origin.z),fwd=t.b===to,ahead=n.d>t.half-1.5?2:9,i=Math.max(0,Math.min(t.pts.length-1,n.i+(fwd?ahead:-ahead))),q=t.pts[i];
   return new T.Vector3(q.x-this.origin.x,0,q.z-this.origin.z);
  }
  /** (tests) the point a fraction f of the way along the trail from here toward a joined region, in region coordinates */
@@ -350,19 +475,12 @@ export class World{
  /** (tests) how far a point lies outside the walkable land, in metres (negative: inside) */
  walkable(p:T.Vector3){return this.origin?walkDist(p.x+this.origin.x,p.z+this.origin.z):Math.hypot(p.x,p.z)-ARENA;}
  // the ground of the whole world: one grid, the hills rising wherever the land is not walkable
- private terrainGeo(){
-  if(this.terrain)return this.terrain;const B=worldBox(),step=LITE?3:2,n=Math.ceil(B.L/step),pos=new Float32Array((n+1)*(n+1)*3),idx:number[]=[];
-  for(let i=0;i<=n;i++)for(let j=0;j<=n;j++){const x=B.x+j*step,z=B.z+i*step,k=(i*(n+1)+j)*3;pos[k]=x;pos[k+1]=rimAt(x,z);pos[k+2]=z;}
-  for(let i=0;i<n;i++)for(let j=0;j<n;j++){const a=i*(n+1)+j,b=a+1,c=a+n+1,d=c+1;idx.push(a,c,b,b,c,d);}
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();g.computeBoundingSphere();
-  return this.terrain=g;
- }
  // the land along a trail: the camp's broadleaves and pines turning into the forest's twisted and dead trees, bushes,
  // ferns and grass at the edge, a few stones; on the slopes beside the trail, never on it
- private trailFlora(tok:number){
-  const place:Place={},r=rng(929),put=(k:string,x:number,z:number,s:number)=>{(place[k]??=[]).push({x,z,s,ry:r()*6.283,tilt:(r()-.5)*.15});};
+ private trailFlora(t:Trail,ti:number,grp:T.Group){
+  const place:Place={},r=rng(929+ti*17),put=(k:string,x:number,z:number,s:number)=>{(place[k]??=[]).push({x,z,s,ry:r()*6.283,tilt:(r()-.5)*.15});};
   const k=LITE?.55:1;
-  for(const t of TRAILS){const n=t.pts.length,toForest=t.b==='domain'?1:t.a==='domain'?-1:0;
+  {const n=t.pts.length,toForest=t.b==='domain'?1:t.a==='domain'?-1:0;
    for(let i=0;i<n;i++){
     const p=t.pts[i],q=t.pts[Math.min(n-1,i+1)],o=t.pts[Math.max(0,i-1)],dx=q.x-o.x,dz=q.z-o.z,L=Math.hypot(dx,dz)||1,nx=-dz/L,nz=dx/L;
     const f=toForest>0?i/(n-1):toForest<0?1-i/(n-1):0,forest=r()<f*f*(3-2*f);
@@ -386,10 +504,13 @@ export class World{
   // low plants up to the trail's edge, the rest off the walkable land; none inside a region (it has its own)
   for(const kind of Object.keys(place))place[kind]=place[kind].filter(p=>{const d=walkDist(p.x,p.z);
    return (EDGE.has(kind)?d>-1.2:d>1.5)&&WORLD_ZONES.every(id=>{const c=zoneAt(id);return Math.hypot(p.x-c.x,p.z-c.z)>ARENA+2;});});
-  this.loadNature(place,'#ffffff','#ffffff',tok,this.trailG!,(x,z)=>rimAt(x,z),'trail');
+  this.loadNature(place,'#ffffff','#ffffff',this.worldTok,grp,(x,z)=>rimAt(x,z),'trail');
  }
  // what belongs to a region: props, nature, the arena, the camp, its portals and the homes of its creatures
- private buildRegion(id:BiomeId,tok:number){
+ private buildRegion(id:BiomeId,tok:number){const it=this.regionSteps(id,tok);while(!it.next().done){/* all at once */}}
+ // the region's build in steps: a frame apart when a region loads in the background, all at once otherwise (the random
+ // numbers are drawn in the same order either way, so the region comes out the same)
+ private *regionSteps(id:BiomeId,tok:number):Generator<void,void,void>{
   const b=BIOMES[id],seed=11+id.length*7,place:Place={};let r=rng(seed);
   const put=(kind:string,x:number,z:number,s:number,tilt=0)=>{(place[kind]??=[]).push({x,z,s,ry:r()*6.283,tilt});};
   this.keepOut=id==='camp'?20:id==='domain'?24:0;
@@ -404,12 +525,12 @@ export class World{
   if(id==='camp'&&PAINTED){
    // the arranged part comes from the layout (layouts/camp.json, in-game editor); the rest below is scattered
    this.layoutProps(place,LAYOUT.props);
-   this.paintedMounds(place);
+   this.paintedMounds(place);yield;
    plants(26,['p_fern','p_plant']);plants(45,['p_flower','p_clover']);plants(12,['p_mush'],.8,1.5);plants(25,['p_pebble'],.7,1.6);
    this.keepOut=13;plants(FINISH?1100:PHONE?240:420,['p_grass'],.8,1.6);this.keepOut=20;
    // a stone path from the camp to the north gate
    for(let z=-11;z>-33;z-=1.25)put('p_path',(r()-.5)*.8+Math.sin(z*.18)*1.2,z+(r()-.5)*.3,.8+r()*.35);
-   this.camp();
+   yield;yield* this.campSteps();yield;
    // a forest on the hills beyond the walkable ground (its own seed, so the camp layout above is unchanged)
    const r2=rng(907),far=(n:number,kinds:string[],d0:number,d1:number,s0:number,s1:number)=>{for(let i=0;i<n;i++){const a=r2()*6.283,d=d0+r2()*(d1-d0);(place[kinds[Math.floor(r2()*kinds.length)]]??=[]).push({x:Math.cos(a)*d,z:Math.sin(a)*d,s:s0+r2()*(s1-s0),ry:r2()*6.283,tilt:(r2()-.5)*.2});}};
    const fk=PHONE&&!FINISH?.6:1;far(Math.round(170*fk),['p_pine','p_pine','p_tree'],ARENA+6,ARENA+65,.95,1.7);far(Math.round(60*fk),['p_bush'],ARENA+3,ARENA+40,.9,1.6);far(24,['p_boulder','p_rock'],ARENA+6,ARENA+50,.8,1.8);
@@ -423,7 +544,7 @@ export class World{
    r=rngAt(seed,607);
    plants(70,['p_fern','p_fern','p_plant']);plants(30,['p_mush'],.8,1.6);plants(18,['p_shelf'],.8,1.4);plants(30,['p_clover']);plants(14,['p_flower']);plants(30,['p_pebble'],.7,1.6);plants(40,['p_bush'],.9,1.4);
    this.keepOut=19;plants(FINISH?900:PHONE?200:340,['p_grass'],.8,1.5);this.keepOut=24;
-   this.domainArena(r);this.lightShafts();
+   yield;this.domainArena(r);this.lightShafts();yield;
    // the forest goes on over the hills (its own seed)
    const r2=rng(911),far=(n:number,kinds:string[],d0:number,d1:number,s0:number,s1:number)=>{for(let i=0;i<n;i++){const a=r2()*6.283,d=d0+r2()*(d1-d0);(place[kinds[Math.floor(r2()*kinds.length)]]??=[]).push({x:Math.cos(a)*d,z:Math.sin(a)*d,s:s0+r2()*(s1-s0),ry:r2()*6.283,tilt:(r2()-.5)*.2,far:1});}};
    const fk=LITE?.45:1;far(Math.round(240*fk),['p_pine','p_tree','p_tree','p_pine'],ARENA+5,ARENA+65,1.05,1.8);far(Math.round(70*fk),['p_bush'],ARENA+3,ARENA+40,.9,1.6);far(20,['p_boulder','p_rock'],ARENA+6,ARENA+50,.8,1.8);
@@ -438,7 +559,7 @@ export class World{
    ring(36,7,ARENA*1.1,(x,z)=>{const s=.5+Math.pow(r(),2)*2.4;put('d_rock',x,z,s,(r()-.5)*.4);if(s>1.3)col(x,z,s*.55);});
    for(let i=0;i<10;i++){const a=i/10*6.283+r()*.4,d=ARENA*(.94+r()*.2),s=.7+r()*.6,x=Math.cos(a)*d,z=Math.sin(a)*d;put('d_boulder',x,z,s,(r()-.5)*.2);if(d<ARENA+2)col(x,z,s*2.6);}
    plants(28,['d_bush'],.8,1.3);plants(LITE?140:240,['d_grass'],.8,1.5);plants(40,['d_pebble'],.7,1.6);
-   this.ribcages(r);this.desertFlora(r);
+   yield;this.ribcages(r);yield;this.desertFlora(r);yield;
    // the trails to the two portals stay open: no tree, rock or outcrop standing on them
    const onPath=(x:number,z:number)=>Math.abs(x)<3.4&&Math.abs(z)>8;
    this.colliders.splice(0,this.colliders.length,...this.colliders.filter(c=>!onPath(c.x,c.z)));
@@ -490,6 +611,7 @@ export class World{
    rocks(45);boulders();cliffs(['cliff_b','cliff']);
    this.mounds(r,16,'#c89a68',3);this.bones(r,6);plants(30,['succulent']);plants(20,['rooibos']);
   }
+  yield;
   // portals to the neighbouring regions: north leads on, south leads back
   // in the continuous world a joined neighbour is reached by a trail: no portal, the same ground kept clear where it was
   const i=BIOME_ORDER.indexOf(id),gates:T.Vector3[]=[];
@@ -506,7 +628,7 @@ export class World{
    for(const kind of Object.keys(place)){const m=EDGE.has(kind)?-1.2:/tree|pine|twisted|dead|boulder/.test(kind)?7:1.5;place[kind]=place[kind].filter(p=>tr(p.x,p.z)>m);}
    this.colliders.splice(0,this.colliders.length,...this.colliders.filter(c=>tr(c.x,c.z)>-1));
   }
-  this.makeHabitats(id);
+  yield;this.makeHabitats(id);
   if(this.worldOn){const hl=this.hillocks,o={...this.hOff};
    this.loadNature(place,b.rockTint,b.treeTint,tok,this.group,(x,z)=>{let h=rimAt(x+o.x,z+o.z);for(const m of hl)h=Math.max(h,this.moundAt(m,x,z));return h;},id);}
   else this.loadNature(place,b.rockTint,b.treeTint,tok,this.group,(x,z)=>this.heightAt(x,z),id);
@@ -515,9 +637,14 @@ export class World{
   const m4=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),rc=new T.Color(rockTint),tc=new T.Color(treeTint),vary=new T.Color();
   const load=(f:string)=>{let p=this.glbCache.get(f);if(!p){p=this.loader.loadAsync(import.meta.env.BASE_URL+'assets/3d-new/nature/'+f+'.glb').then(g=>g.scene);this.glbCache.set(f,p);}return p;};
   type Variant={parts:{geo:T.BufferGeometry;mat:T.Material}[];size:number;h:number};
+  // the meshes wait off stage while the GPU compiles their shaders in the background, then go in all together: drawn at
+  // once, some sixty new programs were compiled in one frame (a 6 s freeze on a weak PC, seconds after the game opened)
+  const stage=new T.Group();
   for(const [kind,list] of Object.entries(place)){
    const src=SRC[kind];if(!src)continue;
    let root:T.Group;try{root=await load(src.file);}catch{continue;}
+   // a region loading during play (continuous world): one kind a task, so frames are drawn in between
+   if(this.origin)await new Promise(r=>setTimeout(r,0));
    if(tok!==this.token)return;
    // one variant per top-level node, so a trunk and its crown stay together
    // phone, Profundezas: the kit's mushrooms and shelf fungus are 2,300+ triangles each for a cap a hand wide; a third reads the same
@@ -556,10 +683,13 @@ export class World{
     for(const part of va.parts){const im=new T.InstancedMesh(part.geo,part.mat,ps.length);im.userData.shared=true;
      ps.forEach((p,i)=>{const k=src.size/va.size*p.s;e.set(p.tilt,p.ry,p.tilt*.6);q.setFromEuler(e);
       m4.compose(new T.Vector3(p.x,hAt(p.x,p.z)-(src.sink??0)*va.h*k,p.z),q,new T.Vector3(k,k,k));im.setMatrixAt(i,m4);im.setColorAt(i,src.own?vary.setHSL(.25+(((i*7919+Math.abs(p.x)*13)%17)/17-.5)*.06,.25,.5+(((i*104729+Math.abs(p.z)*7)%13)/13-.5)*.12).lerp(WHITE,.82):tint);});
-     im.computeBoundingSphere();im.castShadow=src.size>.7&&!(PHONE&&!FINISH&&LOW.has(kind))&&!(LITE&&(far||biome==='domain'&&kind==='p_bush'));im.receiveShadow=true;grp.add(im);}
+     im.computeBoundingSphere();im.castShadow=src.size>.7&&!(PHONE&&!FINISH&&LOW.has(kind))&&!(LITE&&(far||biome==='domain'&&kind==='p_bush'));im.receiveShadow=true;stage.add(im);}
    }
-   if(kind==='elm')this.canopy(list,src.size,grp);
+   if(kind==='elm')this.canopy(list,src.size,stage);
   }
+  await this.warm(stage);
+  if(tok!==this.token||grp.userData.dropped)return;
+  for(const c of [...stage.children])grp.add(c);
  }
  // where a trail leaves a region: a wooden signpost beside it with the name of the region it leads to (both faces)
  private signpost(x:number,z:number,to:BiomeId,dir:1|-1){
@@ -609,14 +739,16 @@ export class World{
   }
  }
  // soft image-based light for metal, glass and wet surfaces: a sky-to-ground gradient tinted like the region
+ // one scene and material kept for every light change: a new material each time was a new shader to compile at every
+ // crossing between regions (seconds on a weak PC when the GPU was busy with others)
+ private envScene:T.Scene|null=null;private envMat:T.ShaderMaterial|null=null;
  private makeEnv(sky:string,horizon:string,ground:string){
-  const es=new T.Scene();
-  const mat=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{a:{value:new T.Color(sky)},b:{value:new T.Color(horizon).multiplyScalar(2.2)},c:{value:new T.Color(ground)}},
+  if(!this.envMat){this.envMat=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{a:{value:new T.Color()},b:{value:new T.Color()},c:{value:new T.Color()}},
    vertexShader:'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
    fragmentShader:'uniform vec3 a,b,c;varying vec3 vD;void main(){float y=vD.y;vec3 col=y>0.?mix(b,a,pow(y,.6)):mix(b,c,pow(-y,.5));col+=vec3(1.,.95,.85)*pow(max(dot(vD,normalize(vec3(-.5,.8,.4))),0.),24.)*3.;gl_FragColor=vec4(col,1.);}'});
-  es.add(new T.Mesh(new T.SphereGeometry(10,32,16),mat));
-  const rt=this.pmrem.fromScene(es,.02);this.envRT?.dispose();this.envRT=rt;this.scene.environment=rt.texture;this.scene.environmentIntensity=.55;
-  mat.dispose();
+   this.envScene=new T.Scene();this.envScene.add(new T.Mesh(new T.SphereGeometry(10,32,16),this.envMat));}
+  const u=this.envMat.uniforms;(u.a.value as T.Color).set(sky);(u.b.value as T.Color).set(horizon).multiplyScalar(2.2);(u.c.value as T.Color).set(ground);
+  const rt=this.pmrem.fromScene(this.envScene!,.02);this.envRT?.dispose();this.envRT=rt;this.scene.environment=rt.texture;this.scene.environmentIntensity=.55;
  }
  // ---------- procedural pieces ----------
  private inst(geo:T.BufferGeometry,mat:T.Material,n:number,f:(i:number,m:T.Matrix4)=>void,shadow=true){const im=new T.InstancedMesh(geo,mat,n),m=new T.Matrix4();for(let i=0;i<n;i++){f(i,m);im.setMatrixAt(i,m);}im.castShadow=shadow;im.receiveShadow=true;this.group.add(im);return im;}
@@ -707,25 +839,27 @@ void main(){float edge=pow(abs(dot(normalize(vN),normalize(vV))),2.5);
  private groundU={uZ:{value:[0,1,2,3].map(()=>new T.Vector4())},uZN:{value:1},uOrigin:{value:new T.Vector2()},uMaskBox:{value:new T.Vector3(-150,-150,300)}};
  // trodden earth follows the layout: redrawn whenever the camp is rebuilt (the editor moves the fire, tents and pen)
  private drawMask(){
-  const N=MUNDO&&!LITE?2048:1024;if(!this.mask){const cv=document.createElement('canvas');cv.width=cv.height=N;this.mask=new T.CanvasTexture(cv);this.mask.colorSpace=T.NoColorSpace;}
+  const N=1024;if(!this.mask){const cv=document.createElement('canvas');cv.width=cv.height=N;this.mask=new T.CanvasTexture(cv);this.mask.colorSpace=T.NoColorSpace;}
   const c=(this.mask.image as HTMLCanvasElement).getContext('2d')!,B=this.maskBox;
-  c.fillStyle='#000';c.fillRect(0,0,N,N);
-  if(this.worldOn){
-   for(const id of WORLD_ZONES){const o=zoneAt(id);this.maskRegion(c,N,id,o.x,o.z);}
-   // the trails: a worn path along the middle
-   const m=N/B.L,r=rng(79);
-   // the trails: a worn path along the middle, wandering a little from side to side
-   for(const t of TRAILS)for(let i=0;i+1<t.pts.length;i++){const a=t.pts[i],e=t.pts[i+1],dx=e.x-a.x,dz=e.z-a.z,L=Math.hypot(dx,dz)||1;
-    for(let k=0;k<3;k++){const f=k/3,s=(i+f)*.33,j=Math.sin(s)*.9+Math.sin(s*2.7+1)*.4,x=a.x+dx*f-dz/L*j,z=a.z+dz*f+dx/L*j,rad=1.25+r()*.35,X=(x-B.x)/B.L*N,Z=(z-B.z)/B.L*N;
-     const g=c.createRadialGradient(X,Z,0,X,Z,rad*m);g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.beginPath();c.arc(X,Z,rad*m,0,6.283);c.fill();}}
-  }else this.maskRegion(c,N,this.biome,0,0);
+  c.fillStyle='#000';c.fillRect(0,0,N,N);this.maskRegion(c,N,this.biome,0,0,B);
   this.groundU.uMaskBox.value.set(B.x,B.z,B.L);this.mask.needsUpdate=true;
  }
- // one region's trodden earth, its centre at (ox, oz) of the mask's square
- private maskRegion(c:CanvasRenderingContext2D,N:number,id:BiomeId,ox:number,oz:number){
-  const B=this.maskBox,r=rng(77);
+ // the continuous world's trodden earth over the square B of the world (a block of ground): every joined region's, and
+ // the worn path along the middle of each trail, wandering a little from side to side. The same wherever it is drawn.
+ private worldMask(c:CanvasRenderingContext2D,N:number,B:{x:number;z:number;L:number}){
+  c.fillStyle='#000';c.fillRect(0,0,N,N);
+  for(const id of WORLD_ZONES){const o=zoneAt(id);if(o.x+60<B.x||o.x-60>B.x+B.L||o.z+60<B.z||o.z-60>B.z+B.L)continue;this.maskRegion(c,N,id,o.x,o.z,B);}
+  const m=N/B.L,r=rng(79);
+  for(const t of TRAILS)for(let i=0;i+1<t.pts.length;i++){const a=t.pts[i],e=t.pts[i+1],dx=e.x-a.x,dz=e.z-a.z,L=Math.hypot(dx,dz)||1;
+   for(let k=0;k<3;k++){const f=k/3,s=(i+f)*.33,j=Math.sin(s)*.9+Math.sin(s*2.7+1)*.4,x=a.x+dx*f-dz/L*j,z=a.z+dz*f+dx/L*j,rad=1.25+r()*.35,X=(x-B.x)/B.L*N,Z=(z-B.z)/B.L*N,R=rad*m;
+    if(X+R<0||X-R>N||Z+R<0||Z-R>N)continue;
+    const g=c.createRadialGradient(X,Z,0,X,Z,R);g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.beginPath();c.arc(X,Z,R,0,6.283);c.fill();}}
+ }
+ // one region's trodden earth, its centre at (ox, oz) of the mask's square B
+ private maskRegion(c:CanvasRenderingContext2D,N:number,id:BiomeId,ox:number,oz:number,B:{x:number;z:number;L:number}){
+  const r=rng(77);
   const px=(x:number)=>(x+ox-B.x)/B.L*N,pz=(z:number)=>(z+oz-B.z)/B.L*N,m=N/B.L;
-  const blob=(x:number,z:number,rad:number,a:number)=>{const g=c.createRadialGradient(px(x),pz(z),0,px(x),pz(z),rad*m);g.addColorStop(0,`rgba(255,255,255,${a})`);g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.beginPath();c.arc(px(x),pz(z),rad*m,0,6.283);c.fill();};
+  const blob=(x:number,z:number,rad:number,a:number)=>{const X=px(x),Z=pz(z),R=rad*m;if(X+R<0||X-R>N||Z+R<0||Z-R>N)return;const g=c.createRadialGradient(px(x),pz(z),0,px(x),pz(z),rad*m);g.addColorStop(0,`rgba(255,255,255,${a})`);g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.beginPath();c.arc(px(x),pz(z),rad*m,0,6.283);c.fill();};
   const path=(x0:number,z0:number,x1:number,z1:number,w:number)=>{const L=Math.hypot(x1-x0,z1-z0),n=Math.ceil(L/.7);for(let k=0;k<=n;k++){const t=k/n,j=Math.sin(t*7+x1)*.9;blob(x0+(x1-x0)*t+j,z0+(z1-z0)*t,w,.55);}};
   if(id==='domain'){
    // the guardian's circle: trodden earth inside the pillars, worn paths to the two portals
@@ -738,12 +872,12 @@ void main(){float edge=pow(abs(dot(normalize(vN),normalize(vV))),2.5);
   for(const s of Object.values(CAMP.shelters))path(CAMP.fire.x,CAMP.fire.z,s.x,s.z,1.15);
   path(CAMP.fire.x,CAMP.fire.z,CAMP.pen.x,CAMP.pen.z,1);path(CAMP.fire.x,CAMP.fire.z,CAMP.shuttle.x*.6,CAMP.shuttle.z*.6,1.3);
  }
- private paintedGround(){
-  if(this.paintedMat)return this.paintedMat;
-  if(!this.mask)this.drawMask();const mask=this.mask!;
+ private paintedGround(own?:T.Texture,box?:T.Vector3){
+  if(!own&&this.paintedMat)return this.paintedMat;
+  if(!own&&!this.mask)this.drawMask();const mask=own??this.mask!;
   const mat=new T.MeshStandardMaterial({color:'#ffffff',roughness:1,metalness:0});
   mat.onBeforeCompile=sh=>{
-   sh.uniforms.uMask={value:mask};Object.assign(sh.uniforms,this.groundU);if(MUNDO)sh.uniforms.uNoise={value:noiseTex()};
+   sh.uniforms.uMask={value:mask};Object.assign(sh.uniforms,this.groundU);if(box)sh.uniforms.uMaskBox={value:box};if(MUNDO)sh.uniforms.uNoise={value:noiseTex()};
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
    // continuous world: which region's floor is worked out per vertex (it changes over tens of metres), not per pixel
    if(MUNDO)sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
@@ -834,7 +968,7 @@ float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<
  diffuseColor.rgb*=col;`);
   };
   if(MUNDO)mat.defines={WORLD:''};mat.customProgramCacheKey=()=>MUNDO?'painted-ground-w':'painted-ground';
-  this.paintedMat=mat;return mat;
+  if(!own)this.paintedMat=mat;return mat;
  }
  private spot(r:()=>number,dMin:number,dMax:number){for(let k=0;k<20;k++){const a=r()*6.283,d=dMin+r()*(dMax-dMin),x=Math.cos(a)*d,z=Math.sin(a)*d;if(Math.hypot(x-this.fire.x,z-this.fire.z)>5&&Math.hypot(x,z)>Math.max(5,this.keepOut))return{x,z};}return{x:dMax,z:0};}
  private keepOut=0;
@@ -924,7 +1058,8 @@ float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<
   for(const [lx,lz,r] of [[-1.35,0,1.5],[1.3,-.6,.9],[3.2,-.6,1],[2.6,2.2,1.1]] as const){const p=at(lx,lz);this.colliders.push({x:p.x,z:p.z,r});}
   const lp=at(-3.2,1.6);this.fakeLight(lp.x,lp.z,'#ffc080',3,.4,0);
  }
- private camp(){
+ private camp(){const it=this.campSteps();while(!it.next().done){/* all at once */}}
+ private *campSteps():Generator<void,void,void>{
   const F=this.fire,g=this.group,before=new Set(g.children);
   const stone=new T.MeshStandardMaterial({color:'#3b3a38',roughness:.95,flatShading:true}),wood=new T.MeshStandardMaterial({color:'#2a1c12',roughness:.9});
   for(let i=0;i<9;i++){const a=i/9*6.283,m=new T.Mesh(new T.DodecahedronGeometry(.16+.05*((i*7)%3)),stone);m.position.set(F.x+Math.cos(a)*.65,.1,F.z+Math.sin(a)*.65);m.rotation.set(a,a*2,0);m.castShadow=true;g.add(m);}
@@ -936,6 +1071,7 @@ float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<
   for(let x=-6.4;x<=6.6;x+=1.3){const p=shuttlePoint(x,0);this.colliders.push({x:p.x,z:p.z,r:1.85});}
   for(const z of[-2.55,2.55]){const p=shuttlePoint(-4.7,z);this.colliders.push({x:p.x,z:p.z,r:1.25});}
   const door=shuttlePoint(2.3,3.6);this.fakeLight(door.x,door.z,'#ffb070',3.2,.45,0);
+  yield;
   // shelters with their lamps
   for(const k of ['medic','smith','expedition'] as Service[]){const s=CAMP.shelters[k],b=buildShelter(k);b.position.set(s.x,0,s.z);b.rotation.y=s.ry;g.add(b);if(PAINTED)ink(b,INK,INK_W);
    const m=shelterPoint(k,-1.35,0);this.colliders.push({x:m.x,z:m.z,r:1.5});const f=shelterPoint(k,1.3,-.6);this.colliders.push({x:f.x,z:f.z,r:.9});
@@ -943,11 +1079,11 @@ float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<
   for(const [x,z,ry] of CAMP.crates){const c=buildProps('crates');c.position.set(x,0,z);c.rotation.y=ry;g.add(c);if(PAINTED)ink(c,INK,INK_W);this.colliders.push({x,z,r:1.2});}
   for(const [x,z] of CAMP.barrels){const c=buildProps('barrels');c.position.set(x,0,z);g.add(c);if(PAINTED)ink(c,INK,INK_W);this.colliders.push({x:x+.15,z:z+.3,r:.8});}
   {const d=buildProps('decon'),c=CAMP.decon;d.position.set(c.x,0,c.z);d.rotation.y=c.ry;g.add(d);if(PAINTED)ink(d,INK,INK_W);for(const s of[-1,1])this.colliders.push({x:c.x+s*Math.cos(c.ry),z:c.z-s*Math.sin(c.ry),r:.35});}
-  this.pen();
+  yield;this.pen();yield;
   const lampTex=glowTex('rgba(255,225,170,1)','rgba(255,150,60,.4)');
   for(const [x,z] of CAMP.floods){const f=buildProps('flood');f.position.set(x,0,z);f.rotation.y=Math.atan2(-x,-z);g.add(f);if(PAINTED)ink(f,INK,INK_W);this.colliders.push({x,z,r:.3});
    const sp=new T.Sprite(new T.SpriteMaterial({map:lampTex,blending:T.AdditiveBlending,depthWrite:false,transparent:true,opacity:.7}));sp.scale.set(2.2,2.2,1);sp.position.set(x,4.3,z);g.add(sp);}
-  if(PAINTED)this.mergeStatic(g.children.filter(o=>!before.has(o)));
+  yield;if(PAINTED)this.mergeStatic(g.children.filter(o=>!before.has(o)));
  }
  // painted camp: every still, solid part of the camp (shuttle, shelters, crates, barrels, floods, pen, fire ring and
  // their ink outlines) joined by material into one mesh each. Same picture, a fraction of the draw calls (phones).
@@ -1141,6 +1277,7 @@ float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<
   this.air=new T.Points(geo,new T.PointsMaterial({color:c,size:s,transparent:true,opacity:add?.9:.75,depthWrite:false,blending:add?T.AdditiveBlending:T.NormalBlending}));this.air.frustumCulled=false;this.airV=v;(this.worldOn?this.fx:this.group).add(this.air);
  }
  update(t:number,dt:number,focus:T.Vector3){
+  if(this.origin){this.focusW={x:focus.x+this.origin.x,z:focus.z+this.origin.z};this.stream(dt);}
   if(this.sky.visible)this.sky.position.set(focus.x,0,focus.z);   // within the camera's 200 m reach wherever the hero walks
   for(const gl of this.glows){const k=gl.base*(1+gl.flick*(Math.sin(t*7.1)*.12+Math.sin(t*17.3)*.08));(gl.m.material as T.MeshBasicMaterial).opacity=k;}
   for(const s of this.surfaces)s.uniforms.uT.value+=dt;

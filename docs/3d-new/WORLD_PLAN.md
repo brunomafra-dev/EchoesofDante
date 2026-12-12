@@ -1,4 +1,4 @@
-# Mundo contínuo (proposta de 11/12/2026; fase 0 feita, aguarda avaliação)
+# Mundo contínuo (proposta de 11/12/2026; fase 0 aprovada no sentido, fase 1 feita em 12/12, aguarda avaliação)
 
 Pedido do usuário: cada região parece "um círculo fechado, como um ringue". Ele quer a sensação de continuidade do World of Warcraft e escolheu **mundo contínuo, sem portais**.
 
@@ -32,7 +32,18 @@ Pedido do usuário: cada região parece "um círculo fechado, como um ringue". E
   - `src/three/worldmap.ts`: posição das zonas pelo Atlas (`ATLAS_AT`, 0,55 m por unidade; as Profundezas ficam a uns 210 m do acampamento), trilhas entre vizinhas da jornada (curva saindo pelo portão norte de uma e entrando pelo sul da outra, 12 m de largura), terra andável (discos + trilhas) e colinas em volta dela.
   - `world.ts`: as zonas ligadas são montadas uma vez, cada uma no seu grupo e nas suas coordenadas; a zona do herói fica na origem (origem flutuante: `enter()` devolve o deslocamento, `main.ts` move herói e companheiro). Um chão único em grade cobre o mundo; a máscara de terra batida, o tipo de chão (musgo da floresta) e a luz misturam-se pela distância às zonas. Vegetação própria ao longo da trilha, do acampamento à floresta.
   - `main.ts`: `crossTo()` troca de zona no meio da trilha sem tela de carregamento (criaturas, locais de missão, marcadores e música da zona nova); a seta do guia aponta "Trilha" para a zona vizinha; trilha para zona ainda fechada segura o herói na borda.
-- **Limites conhecidos da fase 0:** as criaturas só existem na zona atual (as da outra aparecem ao cruzar); a luz de ambiente (PMREM) troca no ponto de cruzamento; coop sem tratamento de zona; borda ainda é o anel de colinas fora das trilhas.
+- **Fase 0, avaliação (12/12):** "a sensação de ringue foi embora", mas lento demais no PC antigo. O desempenho foi corrigido antes da fase 1.
+- **Fase 1 feita em 12/12** ("segue pro proximo passo"). Detalhes e medidas em [PLAN.md](PLAN.md).
+  - Zonas sob demanda: a do herói e as vizinhas de trilha. Uma vizinha nova é montada em segundo plano, um passo por quadro (`regionSteps`), e só entra na cena com os shaders prontos. A que deixa de ser vizinha sai 20 s depois.
+  - Chão em blocos de 60 m numa grade fixa, cada um com o seu pedaço da máscara, montados e largados com as zonas. É o que deixa o mundo crescer para as 11 regiões.
+  - Sem travadas de vários segundos: shaders compilados para o jeito como o quadro é desenhado, em segundo plano, antes da troca de qualidade e antes de mostrar uma zona.
+  - Teste de carga com 3 zonas: `&zonas=camp,domain,dunes`. O Siroco ali ainda é o antigo.
+- **Limites conhecidos:**
+  - As criaturas só existem na zona atual: as da vizinha aparecem ao cruzar.
+  - A música, o ar e o mapa de ambiente trocam no cruzamento. A música troca com fade de 1,5 s.
+  - Coop sem tratamento de zona.
+  - A borda fora das trilhas ainda é o anel de colinas.
+  - A 1ª visita carrega em ~16 s no PC antigo (112 shaders); as seguintes, em 7 a 8 s.
 - **Frente separada pedida pelo usuário:** a música e os efeitos sonoros de hoje estão "muito ruins". Não entrou nesta fase; fica como frente própria de áudio, a combinar.
 
 ## Riscos e cuidados

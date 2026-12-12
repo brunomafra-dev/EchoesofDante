@@ -422,3 +422,23 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
     - O chão pintado calculava deserto (areia, barro rachado com 9 células), terra batida e barrancos em todo pixel, mesmo onde não aparecem. Agora cada parte só é calculada onde mostra (`if(de>0.)`, terra só perto da máscara, barranco só acima de 5 cm, sombra da copa só na floresta). O resultado é o mesmo: os pesos zero davam exatamente a cor de antes.
     - No `?mundo`: o hash inteiro custava um terço do quadro nesse vídeo. Trocado por uma tabela de ruído 256×256 lida com filtro (exata, sem emendas, um acesso por ruído). A mistura entre zonas foi para o vértice.
     - Depois: pintado separado 31–34 fps, `?mundo` 30–31 parado e andando, sem as travadas. As fotos da trilha não mudaram; `world-walk` (PC e celular), `world-portal` e build passam.
+- 12/12, mundo contínuo, fase 1: sistema de zonas (pedido: "segue pro proximo passo"). Só com `?mundo`. O jogo padrão não muda de aparência. As travadas abaixo foram medidas no PC antigo (Intel UHD, D3D11), que é a máquina do agente.
+  - **Zonas sob demanda** (`world.ts`): ficam carregadas a zona do herói e as vizinhas de trilha. Uma vizinha nova é montada em segundo plano, um passo por quadro: `buildRegion` virou o gerador `regionSteps`, e o acampamento virou `campSteps`. O sorteio segue a mesma ordem, então a zona sai igual. Ela fica fora da cena até os shaders estarem prontos (`warm`), e as criaturas dela são preparadas também. Uma zona que deixa de ser vizinha sai 20 s depois.
+  - **Chão em blocos** de 60 m numa grade fixa do mundo, cada bloco com o seu pedaço da máscara de terra batida, montados um por quadro. Antes era uma grade única e uma máscara 2048 sobre o mundo inteiro, o que não cresce para as 11 zonas. A altura vem de `rimAt` e as normais da inclinação em volta, então os blocos se encontram sem emenda. Os texels da máscara caem na borda de cada bloco. Fotos da trilha iguais às da versão anterior.
+  - **Travadas tiradas:**
+    - Troca automática para a qualidade leve: travada de 5,7 s, agora 0,46 s. Os shaders da qualidade leve são compilados em segundo plano antes da troca (`goLow`).
+    - O aquecimento de shaders na carga compilava a variante da tela. Mas o jogo desenha pela cadeia de pós-processamento, que usa outra, então o 1º quadro compilava tudo de novo. Agora compila a variante certa (`compileNow`). A 1ª visita caiu de 21,9 s para 16,4 s. Com o cache do Chrome, 7 a 8 s.
+    - Esse 1º quadro (13 s na 1ª visita) acontecia com o jogo já na tela, congelado, sem que os testes vissem. Agora fica sob a tela de carga, com o aviso "Preparando os gráficos…".
+    - A luz de ambiente compilava um shader novo a cada cruzamento, até 2,4 s esperando outros shaders. Agora mantém o material.
+  - **QA técnico:**
+    - `world-stream.mjs`, com 3 zonas (`&zonas=camp,domain,dunes`), na qualidade leve onde este PC fica, em tempo real. O pior quadro: Siroco carregando 172 ms, cruzando 99 ms, acampamento saindo 30 ms, voltando 178 ms. Carrega, descarrega e recarrega certo.
+    - `real-cross.mjs`: trilha andada em tempo real, cruzamento sem travada.
+    - `real-load.mjs`: carga com cache do Chrome mantido entre visitas.
+    - `world-walk.mjs` (PC e celular), `world-portal`, `world-lock`, `portal-flow`, `hud-click`, `touch-hold`: sem falhas. Jogo padrão e pintado iguais ao site.
+  - **Limites:**
+    - Música e ar ainda trocam no cruzamento: a música com fade de 1,5 s; a frente de áudio vem separada.
+    - As criaturas da zona vizinha só aparecem ao cruzar.
+    - O Siroco no mundo é o antigo, só para testar a carga. A transição floresta → deserto vem na fase 4.
+    - Na 1ª visita a carga ainda leva ~16 s neste PC: são 112 shaders.
+    - A troca para a qualidade leve ainda dá um quadro de ~0,5 s (o driver na 1ª vez que desenha).
+  - **Aprovação humana:** pendente.

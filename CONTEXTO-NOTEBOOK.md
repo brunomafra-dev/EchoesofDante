@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 11/12/2026 (mundo contínuo: fase 0 entregue, aguarda avaliação; Siroco pintado reprovado). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 12/12/2026 (mundo contínuo: fase 1, sistema de zonas, entregue e aguardando avaliação; Siroco pintado reprovado). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -32,7 +32,13 @@ Atualizado em 11/12/2026 (mundo contínuo: fase 0 entregue, aguarda avaliação;
 
 ## Próximo passo combinado: mundo contínuo (`docs/3d-new/WORLD_PLAN.md`)
 - **Pedido de 11/12:** o mundo parecia um "ringue"; o usuário quer a continuidade do WoW ("um WOW adaptado ao nosso mundo"), **sem portais**, seguindo o Atlas atual.
-- **Fase 0 entregue em 11/12, aguarda avaliação** (`3d.html?mundo=trilha` começa no portão norte, com placa). Em 12/12: "a sensação de ringue foi embora", mas "tá muito lento" no PC antigo (Celeron N5105, Intel UHD, a própria máquina do agente). Corrigido no mesmo dia: o chão pintado só calcula o que aparece; `?mundo` foi de 3–6 para 30 fps ali. Aguarda ele testar de novo: acampamento e Profundezas no mesmo mundo, ligados por uma trilha de ~200 m. Origem flutuante (`world.enter`, `main.crossTo`), geometria em `src/three/worldmap.ts`. Próximo: esperar a avaliação; depois a fase 1 (sistema de zonas) do WORLD_PLAN.
+- **Fase 0 (11/12):** "a sensação de ringue foi embora", mas lento no PC antigo (Celeron N5105, Intel UHD, D3D11, a própria máquina do agente). O desempenho foi corrigido; `?mundo` roda a ~30 fps ali.
+- **Fase 1 entregue em 12/12, aguarda avaliação** ("segue pro proximo passo").
+  - Zonas sob demanda: a do herói e as vizinhas. Uma nova é montada em segundo plano, um passo por quadro (`regionSteps`/`campSteps`), e uma que deixa de ser vizinha sai em 20 s.
+  - Chão em blocos de 60 m (`buildChunk`).
+  - As travadas de 6 s e 13 s viraram ≤ 0,5 s.
+  - Links: `3d.html?mundo=trilha` e, para ver carregar e descarregar, `&zonas=camp,domain,dunes` (Siroco antigo).
+  - Próximo: esperar a avaliação; depois a fase 2 (passagens fechadas, Atlas e seta-guia, missões por zona).
 - **Frente pedida, sem data:** música e efeitos sonoros de hoje estão "muito ruins" para o usuário. Não mexido ainda.
 - **Gosto do usuário (11/12):** gostou do acampamento e das Profundezas pintados e das regiões no visual atual, menos a Caldeira. Achou o Siroco pintado "desenhado, infantil" (contorno preto, cores fortes): parado atrás de `?estilo=pintado`, a refazer mais sóbrio na fase 4.
 - **Fechados e aprovados** (`?estilo=pintado`; números no `PLAN.md`): acampamento de vitrine (04/12) e Profundezas do Guardião (11/12). `PAINT_IDS` liga o estilo por região (`dunes` está lá, mas reprovado). Receita por região: natureza e estruturas, relevo, editor, vento e ar, luz e cor, celular.
@@ -66,6 +72,8 @@ Atualizado em 11/12/2026 (mundo contínuo: fase 0 entregue, aguarda avaliação;
 - Coop com dois navegadores: Vite com `COOP3D_STALE=60000`; `COOP3D_LOG=1` registra trocas de dono.
 - Ganchos `window.__d3`: `safe()` cura (nunca `hurt(-N)`), `advance`, `tp`, `spawn`, `goBiome`, `mobs`, `pet`, `cam`, `perf`, `world` (`trailAt`, `walkable`, `lockTrail`).
 - Desempenho real: `real-fps.mjs [base] [w] [h] [modos]` mede fps de verdade (janela visível, D3D11); `world-diag.mjs` desliga partes uma a uma. O `perf()` só mede a CPU: não confie nele para a placa de vídeo.
-- Mundo contínuo: `world-walk.mjs [base] [gpu] [celular=1]` atravessa andando e volta; `world-cost.mjs` compara custo com as regiões separadas; `world-portal.mjs`, `world-lock.mjs`. Compare o modo antigo com o commit anterior num `git worktree` servido na porta 5212. Em coordenadas grandes, ruído de shader precisa de hash inteiro (o de `sin` faz blocos, o de ponto flutuante faz emendas).
+- Mundo contínuo: `world-walk.mjs [base] [gpu] [celular=1]` atravessa andando e volta; `world-stream.mjs` (3 zonas, tempo real) confere carga e descarga e o pior quadro; `world-stream-prof.mjs` perfila isso; `world-portal`, `world-lock`, `world-cost`. Antes e depois: rode o mesmo script com o site no ar como base (versão anterior). Ruído de shader em coordenadas grandes: use a tabela de ruído (`noiseTex`).
+- Travadas: `real-cross.mjs` anda a trilha em tempo real; `real-load.mjs` mede a carga com o cache do Chrome mantido (rode 2 vezes); `real-first-prof.mjs` e `real-start-prof.mjs` mostram quem compila shader ("quem compila"). O 1º quadro pode esconder segundos de compilação: os testes que esperam a tela de carga sumir não o veem.
+- Shaders: compile sempre para o alvo em que o quadro é desenhado (`world.compileNow`/`world.warm`). A cadeia de pós-processamento usa outra variante que a tela, e compilar a variante errada não adianta nada.
 - Regressões: `portal-flow`, `hud-click`, `touch-hold`, `warrior-q`, `roles`, `beast`, `sprint-coop-mobs*`, `relay-mobs`, `sprint-gear-5211`.
 - Deploy no Vercel: `api.github.com/repos/brunomafra-dev/EchoesofDante/commits/<sha>/status`.

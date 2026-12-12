@@ -7,8 +7,10 @@ import {BIOME_ORDER,type BiomeId} from './biomes';
 export const ATLAS_AT:Record<BiomeId,[number,number]>={camp:[185,600],domain:[420,300],dunes:[930,520],frost:[900,215],caldera:[330,150],springs:[700,345],valley:[560,460]};
 /** metres per Atlas unit: at .55 the closest pair of regions still leaves a stretch of land between their edges */
 export const WORLD_SCALE=.55;
-/** the regions joined so far (phase 0: the camp and the Profundezas) */
-export const WORLD_ZONES:BiomeId[]=['camp','domain'];
+/** the regions joined so far (the camp and the Profundezas). Tests of the loading may join more along the journey
+ * with &zonas=camp,domain,dunes (the Siroco there is still the old one, before it is redone) */
+const ASKED=typeof location==='undefined'?null:new URLSearchParams(location.search).get('zonas');
+export const WORLD_ZONES:BiomeId[]=ASKED?BIOME_ORDER.filter(id=>ASKED.split(',').includes(id)&&id in ATLAS_AT):['camp','domain'];
 const R=40;   // walkable radius of a region (ARENA in world.ts)
 
 export interface P{x:number;z:number}
@@ -60,6 +62,3 @@ export function rimAt(x:number,z:number){
  const n=.55+.45*Math.sin(x*.045+1.3)*Math.sin(z*.052-.4)+.25*Math.sin(x*.09+z*.05)*Math.cos(z*.11-x*.04);
  return t*t*(3-2*t)*(6+5*n)+Math.max(0,d-14)*.12;
 }
-/** the box the world's ground covers: every joined region with 150 m of land around it */
-export function worldBox(){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const id of WORLD_ZONES){const c=zoneAt(id);x0=Math.min(x0,c.x-150);x1=Math.max(x1,c.x+150);z0=Math.min(z0,c.z-150);z1=Math.max(z1,c.z+150);}
- const L=Math.max(x1-x0,z1-z0);return{x:x0,z:z0,L};}
