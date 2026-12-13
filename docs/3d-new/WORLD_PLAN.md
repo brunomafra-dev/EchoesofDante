@@ -38,6 +38,7 @@ Pedido do usuário: cada região parece "um círculo fechado, como um ringue". E
   - Chão em blocos de 60 m numa grade fixa, cada um com o seu pedaço da máscara, montados e largados com as zonas. É o que deixa o mundo crescer para as 11 regiões.
   - Sem travadas de vários segundos: shaders compilados para o jeito como o quadro é desenhado, em segundo plano, antes da troca de qualidade e antes de mostrar uma zona.
   - Teste de carga com 3 zonas: `&zonas=camp,domain,dunes`. O Siroco ali ainda é o antigo.
+- **Chuva (13/12, pedido do usuário):** chove de vez em quando no mundo (não no Siroco). O chão molha, as poças enchem e secam, e pisar numa poça respinga. `?chuva` começa chovendo. Detalhes em [PLAN.md](PLAN.md).
 - **Limites conhecidos:**
   - As criaturas só existem na zona atual: as da vizinha aparecem ao cruzar.
   - A música, o ar e o mapa de ambiente trocam no cruzamento. A música troca com fade de 1,5 s.

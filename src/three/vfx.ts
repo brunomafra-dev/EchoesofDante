@@ -391,6 +391,11 @@ export class VFX{
  }
  // ---------- status effects on enemies (call each frame) ----------
  burning(p:T.Vector3){if(Math.random()<.35)this.fire.add({p:tmp.set(p.x+rnd(-.2,.2),rnd(.3,1.1),p.z+rnd(-.2,.2)),v:tmp2.set(0,.6,0),kind:0,w:.6,h:1.1,life:.45,grow:-.2});this.emit({pos:tmp.set(p.x,rnd(.4,1.6),p.z),n:1,dir:tmp2.set(0,1,0),cone:.3,speed:[.8,1.8],life:[.3,.5],size:[.35,.06],c0:'#ffd36a',c1:'#ff2a0a',a:[.9,0],drag:1,spread:.25});}
+ // a foot in a puddle: a ring running out over the water and a spray of drops (k: how fast the step)
+ splash(p:T.Vector3,k=1){
+  this.decal(p,'#dfe9ef',.38+.2*k,.6,1,.55);
+  this.emit({pos:tmp.set(p.x,p.y+.06,p.z),n:Math.round(6+6*k),dir:tmp2.set(0,1,0),cone:.75,speed:[1.2,2.4+1.2*k],life:[.28,.45],size:[.07,.03],c0:'#f2f7fa',c1:'#a9bcc6',a:[.75,0],grav:9});
+ }
  wet(p:T.Vector3){if(Math.random()<.5)this.emit({pos:tmp.set(p.x,rnd(1,1.8),p.z),n:1,dir:tmp2.set(0,-1,0),cone:.1,speed:[.2,.6],life:[.4,.6],size:[.09,.04],c0:'#d8f6ff',c1:'#3a8fff',a:[.9,.3],grav:6,spread:.3});}
  marked(p:T.Vector3){if(Math.random()<.5)this.emit({pos:tmp.set(p.x,2.25,p.z),n:1,dir:tmp2.set(0,1,0),cone:1,speed:[.1,.4],life:[.4,.7],size:[.12,.03],c0:'#dfffe0',c1:'#2fae5a',a:[1,0],drag:1,spread:.25});}
  petTrail(p:T.Vector3){this.emit({pos:tmp.set(p.x,.5,p.z),n:3,speed:[.3,1.2],life:[.3,.5],size:[.25,.04],c0:'#dfffe0',c1:'#2fae5a',a:[.8,0],drag:2,spread:.3});}

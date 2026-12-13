@@ -442,3 +442,24 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
     - Na 1ª visita a carga ainda leva ~16 s neste PC: são 112 shaders.
     - A troca para a qualidade leve ainda dá um quadro de ~0,5 s (o driver na 1ª vez que desenha).
   - **Aprovação humana:** pendente.
+- 13/12, pedido do usuário (enquanto avalia a fase 1): "essas paradas quadradas que ficam voando ... não acho legal" e "de vez em quando uma chuvinha ... o terreno fica molhado, poças e tem animação de pisar em uma poça".
+  - **Folhas caindo removidas** em todo lugar onde existiam (estilo pintado e `?mundo`): eram retângulos chapados de 26×16 cm. Custavam pouco (64 folhas), mas o usuário não gostou. O pólen e os esporos redondos continuam. Isso muda o ar aprovado em 08/12 nas Profundezas e no acampamento pintados, a pedido.
+  - **Chuva, só no mundo contínuo** (`?mundo`):
+    - De vez em quando: 2,5 a 5,5 min de tempo seco, 1 a 2,5 min de chuva. No Siroco não chove. `?chuva` começa chovendo e com as poças cheias.
+    - O céu fecha: névoa e céu acinzentados, sol mais fraco.
+    - Riscos de chuva numa caixa de 40 m que acompanha o herói, animados na GPU (1600; 700 no celular).
+  - **O chão conversa com a chuva** (shader do chão pintado, só com `WORLD`):
+    - Escurece e brilha conforme encharca (menos aspereza).
+    - Poças aparecem nas partes planas, primeiro na terra batida e raramente na grama. Têm superfície lisa que reflete o céu e anéis onde os pingos caem.
+    - Depois da chuva, o chão seca em ~3 min e as poças em ~4 min.
+  - **Respingo ao pisar:** a cada passada (0,8 m), se o pé cai numa poça, sai um anel na água e um borrifo de gotas (`vfx.splash`). `World.puddleAt` calcula a poça na CPU do mesmo jeito que o shader (mesma tabela de ruído e mesmo pedaço da máscara do bloco), para o respingo cair onde a poça aparece.
+  - **QA técnico:**
+    - `world-rain.mjs`: começa chovendo com poças; acha poças no acampamento; pisar numa poça respinga; sem chuva não respinga. Tira fotos do acampamento, do respingo, da trilha e das Profundezas.
+    - `real-rain.mjs`: no PC antigo, em D3D11 1920×1080, 30,6 fps com chuva contra 32,0 seco no acampamento, e 32,2 contra 33,2 na trilha.
+    - Regressões sem falhas: `world-walk`, `world-stream`, `world-lock`, `world-portal`, `portal-flow`, `hud-click`, `touch-hold`. Jogo padrão e pintado sem erros e sem folhas.
+  - **Limites:**
+    - Sem som de chuva nem de passo na água (frente de áudio).
+    - Árvores, pedras e personagens não ficam molhados; só o chão.
+    - As criaturas não respingam.
+    - Fora do `?mundo` não chove.
+  - **Aprovação humana:** pendente.

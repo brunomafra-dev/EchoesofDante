@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 12/12/2026 (mundo contínuo: fase 1, sistema de zonas, entregue e aguardando avaliação; Siroco pintado reprovado). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 13/12/2026 (mundo contínuo: fase 1 e chuva entregues, aguardando avaliação; Siroco pintado reprovado). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -38,12 +38,14 @@ Atualizado em 12/12/2026 (mundo contínuo: fase 1, sistema de zonas, entregue e 
   - Chão em blocos de 60 m (`buildChunk`).
   - As travadas de 6 s e 13 s viraram ≤ 0,5 s.
   - Links: `3d.html?mundo=trilha` e, para ver carregar e descarregar, `&zonas=camp,domain,dunes` (Siroco antigo).
-  - Próximo: esperar a avaliação; depois a fase 2 (passagens fechadas, Atlas e seta-guia, missões por zona).
+- **Chuva entregue em 13/12, aguarda avaliação.** Pedido: "uma chuvinha ... terreno molhado, poças, animação de pisar em poça".
+  - Só no `?mundo`: chove de vez em quando, menos no Siroco; o chão molha; as poças aparecem e secam; pisar numa poça respinga (`World.puddleAt` = mesma conta do shader). `?chuva` começa chovendo.
+  - As folhas quadradas caindo foram removidas de tudo: o usuário não gostou.
+  - Próximo: esperar a avaliação da fase 1 e da chuva; depois a fase 2 (passagens fechadas, Atlas e seta-guia, missões por zona).
 - **Frente pedida, sem data:** música e efeitos sonoros de hoje estão "muito ruins" para o usuário. Não mexido ainda.
+- **Gosto do usuário:** nada de folhas ou partículas chapadas e quadradas voando (13/12).
 - **Gosto do usuário (11/12):** gostou do acampamento e das Profundezas pintados e das regiões no visual atual, menos a Caldeira. Achou o Siroco pintado "desenhado, infantil" (contorno preto, cores fortes): parado atrás de `?estilo=pintado`, a refazer mais sóbrio na fase 4.
 - **Fechados e aprovados** (`?estilo=pintado`; números no `PLAN.md`): acampamento de vitrine (04/12) e Profundezas do Guardião (11/12). `PAINT_IDS` liga o estilo por região (`dunes` está lá, mas reprovado). Receita por região: natureza e estruturas, relevo, editor, vento e ar, luz e cor, celular.
-- **Câmera orbital aprovada em 08/12.** Ideia futura: árvore transparente quando tapa a câmera baixa.
-- Se o usuário salvar num editor, confira o `git status` e suba.
 - **Fotos:** `region-style.mjs <pasta> domain [base] [gpu] [atual|pintado]`.
 - **Cuidado:** o jogo padrão (sem parâmetro) e o acampamento pintado aprovado não podem mudar. Tire fotos de antes e depois do acampamento (`camp-light.mjs`) para provar.
 - **Lição:** neste estilo, o salto vem da arte (estruturas, vento, relevo, luz e cor), não da qualidade técnica. Kit em `public/assets/3d-new/nature/nature-kit.glb`, tipos `p_*` em `world.ts`.
@@ -53,7 +55,6 @@ Atualizado em 12/12/2026 (mundo contínuo: fase 1, sistema de zonas, entregue e 
 - Feito: `git pull`, `npm install`, `npx playwright install chrome`; aranha em `.local/combat188/`.
 - RTX 5060 no Playwright: `--use-angle=vulkan --enable-features=Vulkan --force-high-performance-gpu --ignore-gpu-blocklist` (`channel:'chrome'`). Os scripts novos de `.local/looks` aceitam `gpu` como argumento; os antigos usam SwiftShader.
 - Blender 4.5.15 LTS portátil em `.local/blender/` (ZIP oficial, SHA-256 conferido).
-- Extrair arquivos dentro de `.local` com o Vite ligado derruba o Vite (EBUSY): religar depois.
 
 ## Fora do Git
 - Blender (`.local/blender`): baixar o ZIP portátil oficial em cada computador.
@@ -65,7 +66,6 @@ Atualizado em 12/12/2026 (mundo contínuo: fase 1, sistema de zonas, entregue e 
 - Sem GPU (SwiftShader) o `adapt()` baixa resolução e sombras. Para fotos fiéis, use `?acabamento=1` (desliga o `adapt`) ou espere o aquecimento dos shaders.
 - Celular: `camp-phone.mjs` e `domain-phone.mjs` (`<pasta> [base] [gpu] [atual|pintado]`) simulam um celular deitado e medem chamadas, triângulos e render com e sem sombra. `domain-calls.mjs` lista as chamadas de um quadro por peça (sombra e tela); `domain-breakdown.mjs` soma triângulos por material. Um celular de verdade só se mede no aparelho.
 - Luz e cor: `camp-light.mjs <pasta> <rótulo> [base] [gpu] [query]` fotografa fogueira, tendas, campo e uma vista ampla, com luz média, % escuro, % estourado e saturação. Compare um rótulo de antes com um de depois.
-- Vento: `camp-wind.mjs` gera mapas do que mudou em 0,8 s (use `&acabamento=1`, senão a resolução muda entre as fotos).
 - Editor: `editor-check.mjs <pasta> [base] [gpu]` grava o `camp.json` e o restaura no fim. Gancho `window.__editor`.
 - Morros: `camp-mounds.mjs <pasta> [base] [gpu]`. Teste colisão andando (o `tp` não passa pela colisão); círculos de colisão precisam se sobrepor.
 - Neste estilo, relevo só aparece de cima com cor; árvores em morros precisam ser baixas (câmera a 10,5 m).
@@ -74,6 +74,7 @@ Atualizado em 12/12/2026 (mundo contínuo: fase 1, sistema de zonas, entregue e 
 - Desempenho real: `real-fps.mjs [base] [w] [h] [modos]` mede fps de verdade (janela visível, D3D11); `world-diag.mjs` desliga partes uma a uma. O `perf()` só mede a CPU: não confie nele para a placa de vídeo.
 - Mundo contínuo: `world-walk.mjs [base] [gpu] [celular=1]` atravessa andando e volta; `world-stream.mjs` (3 zonas, tempo real) confere carga e descarga e o pior quadro; `world-stream-prof.mjs` perfila isso; `world-portal`, `world-lock`, `world-cost`. Antes e depois: rode o mesmo script com o site no ar como base (versão anterior). Ruído de shader em coordenadas grandes: use a tabela de ruído (`noiseTex`).
 - Travadas: `real-cross.mjs` anda a trilha em tempo real; `real-load.mjs` mede a carga com o cache do Chrome mantido (rode 2 vezes); `real-first-prof.mjs` e `real-start-prof.mjs` mostram quem compila shader ("quem compila"). O 1º quadro pode esconder segundos de compilação: os testes que esperam a tela de carga sumir não o veem.
+- Chuva: `world-rain.mjs [base] [gpu]` (poças e respingo) e `real-rain.mjs` (fps com e sem chuva). Não meça fps com `acabamento=jogavel`, porque ele muda a qualidade no meio da medida. Ler o canvas WebGL fora do quadro devolve preto: leia dentro de um `requestAnimationFrame`.
 - Shaders: compile sempre para o alvo em que o quadro é desenhado (`world.compileNow`/`world.warm`). A cadeia de pós-processamento usa outra variante que a tela, e compilar a variante errada não adianta nada.
 - Regressões: `portal-flow`, `hud-click`, `touch-hold`, `warrior-q`, `roles`, `beast`, `sprint-coop-mobs*`, `relay-mobs`, `sprint-gear-5211`.
 - Deploy no Vercel: `api.github.com/repos/brunomafra-dev/EchoesofDante/commits/<sha>/status`.

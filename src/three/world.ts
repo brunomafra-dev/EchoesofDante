@@ -147,12 +147,20 @@ function recolorShader(sh:{uniforms:Record<string,T.IUniform>;fragmentShader:str
 }
 // regions already drawn in the painted style (?estilo=pintado); the others keep the earlier look
 const PAINT_IDS=new Set<BiomeId>(['camp','domain','dunes']);
+const SKY_GREY=new T.Vector3(.56,.6,.64);
 const CHUNK=60;   // side of a block of the continuous world's ground, in metres
 const WHITE=new T.Color('#ffffff');
 // the continuous world's noise table: 256x256 random values, wrapping, filtered (see the painted ground)
 let noise:T.DataTexture|null=null;
-function noiseTex(){if(noise)return noise;const r=rng(4242),d=new Uint16Array(256*256);for(let i=0;i<d.length;i++)d[i]=T.DataUtils.toHalfFloat(r());
+let noiseV:Float32Array|null=null;
+function noiseTex(){if(noise)return noise;const r=rng(4242),d=new Uint16Array(256*256);noiseV=new Float32Array(d.length);for(let i=0;i<d.length;i++){d[i]=T.DataUtils.toHalfFloat(r());noiseV[i]=T.DataUtils.fromHalfFloat(d[i]);}
  noise=new T.DataTexture(d,256,256,T.RedFormat,T.HalfFloatType);noise.wrapS=noise.wrapT=T.RepeatWrapping;noise.magFilter=noise.minFilter=T.LinearFilter;noise.generateMipmaps=false;noise.needsUpdate=true;return noise;}
+// the shader's vn() and fbm() on the CPU, read from the same table (bilinear, as the GPU filters it)
+function vnCPU(x:number,y:number){noiseTex();const v=noiseV!,ix=Math.floor(x),iy=Math.floor(y);let fx=x-ix,fy=y-iy;fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);
+ const at=(i:number,j:number)=>v[((j&255)<<8)|(i&255)],a=at(ix,iy),b=at(ix+1,iy),c=at(ix,iy+1),d=at(ix+1,iy+1);return (a+(b-a)*fx)+((c+(d-c)*fx)-(a+(b-a)*fx))*fy;}
+function fbmCPU(x:number,y:number){let a=.5,s=0;for(let i=0;i<4;i++){s+=a*vnCPU(x,y);x=x*2.03+1.7;y=y*2.03+9.2;a*=.5;}return s;}
+const sstep=(a:number,b:number,x:number)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
+const RAIN_NOW=typeof location!=='undefined'&&new URLSearchParams(location.search).has('chuva');
 const INK='#2b241c';   // outline of the painted camp's structures: a warm dark brown, softer than the creatures' black
 // phones draw at 1x on dense screens: a thin outline broke into dots there
 const INK_W=PHONE&&!FINISH?.005:.0032;
@@ -171,18 +179,14 @@ const ROCKS=['rock_a','rock_b','rock_c','rock_d','set_1','set_2'];
 const WIND=new Set(['p_tree','p_pine','p_twisted','p_dead','p_twisted2','p_dead2','p_bush','p_grass','p_fern','p_plant','p_flower','p_clover']);
 // phones: low plants cast no shadow (the shadow pass drew every blade again for a shade hardly seen from the camera)
 const LOW=new Set(['p_grass','p_fern','p_plant']);
-// one direction for the whole camp, so grass, crowns and falling leaves agree
+// one direction for the whole camp, so grass, crowns and the air agree
 const WIND_DIR=new T.Vector3(1,0,.35).normalize();
-// the painted air, per region. Camp: warm pollen in the sun and a few leaves carried by the wind. Profundezas: pale
-// spores rising slowly from the moss, and more leaves in the colours of the forest floor, falling slower in the still
-// air under the canopy and resting a while where they land.
-interface AirLook{motes:number;color:string;inner:string;outer:string;size:number;opacity:number;rise:number;drift:number;
- leaves:number;palette:string[];fall:number;fallVar:number;push:number;rest:number}
+// the painted air, per region. Camp: warm pollen in the sun. Profundezas: pale spores rising slowly from the moss.
+// (The falling leaves went on 12/12: the user found the little flat squares ugly.)
+interface AirLook{motes:number;color:string;inner:string;outer:string;size:number;opacity:number;rise:number;drift:number}
 const AIR:Partial<Record<BiomeId,AirLook>>={
- camp:{motes:260,color:'#fff3cc',inner:'rgba(255,250,225,1)',outer:'rgba(255,236,170,.35)',size:.2,opacity:.75,rise:0,drift:.35,
-  leaves:46,palette:['#7fae3a','#a7c24a','#d9a43a','#c8642e','#5f8f2e'],fall:.35,fallVar:.4,push:.9,rest:0},
- domain:{motes:320,color:'#e4f0d4',inner:'rgba(244,250,236,1)',outer:'rgba(214,236,206,.3)',size:.18,opacity:.85,rise:.12,drift:.12,
-  leaves:64,palette:['#5f7f2e','#7f9238','#a8843a','#8c5a2c','#4a6628','#b8964a'],fall:.22,fallVar:.3,push:.45,rest:4}};
+ camp:{motes:260,color:'#fff3cc',inner:'rgba(255,250,225,1)',outer:'rgba(255,236,170,.35)',size:.2,opacity:.75,rise:0,drift:.35},
+ domain:{motes:320,color:'#e4f0d4',inner:'rgba(244,250,236,1)',outer:'rgba(214,236,206,.3)',size:.18,opacity:.85,rise:.12,drift:.12}};
 
 export class World{
  scene=new T.Scene();colliders:Collider[]=[];moon=new T.DirectionalLight('#9bb2e6',2.3);hemi=new T.HemisphereLight('#7f93bd','#2a2a22',1.25);
@@ -276,7 +280,7 @@ export class World{
   if(MUNDO&&WORLD_ZONES.includes(id)){if(!this.zones)this.startWorld(id);this.enter(id);return;}
   if(this.zones)this.dropWorld();
   this.biome=id;const b=BIOMES[id],tok=++this.token;
-  this.clearGroup(this.group);this.colliders.length=0;this.flameSpots.length=0;this.glows=[];this.surfaces=[];this.portals=[];this.portalMats=[];this.portalLook.clear();this.air=null;this.leaves=null;this.airKind=b.ambient;
+  this.clearGroup(this.group);this.colliders.length=0;this.flameSpots.length=0;this.glows=[];this.surfaces=[];this.portals=[];this.portalMats=[];this.portalLook.clear();this.air=null;this.airKind=b.ambient;
   (this.scene.background as T.Color).set(b.bg);const fog=this.scene.fog as T.FogExp2;fog.color.set(b.bg);fog.density=b.fog;
   this.hemi.color.set(b.hemi[0]);this.hemi.groundColor.set(b.hemi[1]);this.hemi.intensity=b.hemi[2];this.moon.color.set(b.moon[0]);this.moon.intensity=b.moon[1];
   Object.assign(this.gmat,{map:this.tex(b.ground+'_diff.jpg',true),normalMap:this.tex(b.ground+'_nor.jpg',false),roughnessMap:this.tex(b.ground+'_rough.jpg',false)});
@@ -314,11 +318,11 @@ export class World{
  // Zones load on demand: the hero's and its trail neighbours, a new one in the background while the hero walks; one no
  // longer wanted is dropped 20 s later (so walking back and forth across a trail's middle does not rebuild it). The
  // ground is in 60 m blocks on a fixed world grid, each with its own piece of the trodden-earth mask, a block a frame.
- private trails=new Map<Trail,T.Group>();private chunks=new Map<string,{mesh:T.Mesh;tex:T.CanvasTexture}>();private groundG=new T.Group();
+ private trails=new Map<Trail,T.Group>();private chunks=new Map<string,{mesh:T.Mesh;tex:T.CanvasTexture;cx:CanvasRenderingContext2D;box:T.Vector3}>();private groundG=new T.Group();
  private chunkQ:string[]=[];private zoneQ:BiomeId[]=[];private unwanted=new Map<BiomeId,number>();private focusW={x:0,z:0};private worldTok=0;
  private wantZones(id:BiomeId){const s=new Set<BiomeId>([id]);for(const t of TRAILS){if(t.a===id)s.add(t.b);if(t.b===id)s.add(t.a);}return s;}
  private startWorld(id:BiomeId){
-  this.worldTok=++this.token;this.clearGroup(this.group);this.colliders=[];this.flameSpots=[];this.glows=[];this.surfaces=[];this.portals=[];this.portalMats=[];this.portalLook=new Map();this.air=null;this.leaves=null;
+  this.worldTok=++this.token;this.clearGroup(this.group);this.colliders=[];this.flameSpots=[];this.glows=[];this.surfaces=[];this.portals=[];this.portalMats=[];this.portalLook=new Map();this.air=null;
   this.worldOn=true;this.relief=true;this.zones=new Map();this.origin=null;this.focusW=zoneAt(id);
   this.groundMesh.visible=false;this.scene.add(this.groundG);this.sky.visible=true;
   this.bloom.threshold=1.6;this.bloom.strength=.3;this.sunOff.set(-17,20,12);
@@ -385,7 +389,7 @@ export class World{
   const z=this.zones!.get(id)!;if(!z.group.parent)this.scene.add(z.group);this.habitats=z.habitats;this.portals=z.portals;this.portalLook=z.portalLook;
   this.applyLook(lookOf(id));(this.grade.uniforms.paint as {value:number}).value=lookOf(id).paint;
   // the air of the region one is in
-  this.clearGroup(this.fx);this.air=null;this.leaves=null;this.airKind=BIOMES[id].ambient;this.makeAir(this.airKind);
+  this.clearGroup(this.fx);this.air=null;this.airKind=BIOMES[id].ambient;this.makeAir(this.airKind);
   // what the new region wants: its neighbours load in the background, the ones no longer wanted wait to be dropped
   const want=this.wantZones(id);
   for(const k of this.zones!.keys())if(want.has(k))this.unwanted.delete(k);else if(!this.unwanted.has(k))this.unwanted.set(k,0);
@@ -415,6 +419,59 @@ export class World{
  /** tests: the loading as it stands, and finishing it at once (the dropping included) */
  streamState(){return{zones:[...(this.zones?.keys()??[])],trails:this.trails.size,chunks:this.chunks.size,queued:this.chunkQ.length+this.zoneQ.length+(this.building?1:0),leaving:[...this.unwanted.keys()]};}
  settle(){if(!this.zones)return;for(const id of [...this.unwanted.keys()]){this.unwanted.delete(id);this.dropZone(id);}if(this.building)while(!this.buildStep()){/* finish it */}while(this.zoneQ.length)this.loadZone(this.zoneQ.shift()!,true);this.syncChunks(true);}
+ // ---------- weather (continuous world) ----------
+ // Now and then a shower (none over the Siroco): the sky closes, the ground darkens and shines as it soaks, puddles
+ // gather in the hollows of the trodden earth and the flat grass, with rings where the drops fall in; afterwards it all
+ // dries slowly, the puddles last. ?chuva starts in the rain with the puddles full.
+ private wx=RAIN_NOW?{rain:1,want:1,wet:1,pool:1,next:200}:{rain:0,want:0,wet:0,pool:0,next:150+Math.random()*150};
+ private rainFx:T.LineSegments|null=null;private rainU={uT:{value:0},uFocus:{value:new T.Vector3()},uRain:{value:0}};
+ private weather(dt:number,focus:T.Vector3){
+  const w=this.wx;w.next-=dt;
+  if(w.next<=0){if(w.want>0){w.want=0;w.next=150+Math.random()*180;}else{w.want=.6+Math.random()*.4;w.next=70+Math.random()*80;}}
+  const want=this.biome==='dunes'?0:w.want;w.rain+=Math.sign(want-w.rain)*Math.min(Math.abs(want-w.rain),dt/8);
+  if(w.rain>.05){w.wet=Math.min(1,w.wet+dt*.045*w.rain);w.pool=Math.min(1,w.pool+dt*.016*w.rain);}
+  else{w.wet=Math.max(0,w.wet-dt*.006);w.pool=Math.max(0,w.pool-dt*.004);}
+  const g=this.groundU;g.uWet.value=w.wet;g.uPool.value=w.pool;g.uRainK.value=w.rain;g.uGT.value=(g.uGT.value+dt)%1000;
+  if(w.rain>.01){if(!this.rainFx)this.makeRain();this.rainFx!.visible=true;this.rainU.uRain.value=w.rain;this.rainU.uFocus.value.copy(focus);this.rainU.uT.value=(this.rainU.uT.value+dt)%1000;}
+  else if(this.rainFx)this.rainFx.visible=false;
+ }
+ // a grey sky over whatever light the place has
+ private overcast(o:number){
+  const g=this.tc[0].set('#8f9aa2'),e=o*.6,fog=this.scene.fog as T.FogExp2;
+  (this.scene.background as T.Color).lerp(g,e);fog.color.lerp(g,e);fog.density*=1+o*1.1;
+  this.moon.intensity*=1-.45*o;this.hemi.intensity*=1-.12*o;this.hemi.color.lerp(g,e*.5);this.scene.environmentIntensity*=1-.3*o;
+  for(const v of [this.skyU.hz.value,this.skyU.mid.value,this.skyU.top.value])v.lerp(SKY_GREY,e);
+ }
+ // falling streaks in a 40 m box that follows the hero (the drops stay put in the world, the box wraps round him);
+ // all on the GPU: the share drawn grows with the rain
+ private makeRain(){
+  const N=LITE?700:1600,p=new Float32Array(N*6),e=new Float32Array(N*2);
+  for(let i=0;i<N;i++){const x=(Math.random()-.5)*40,y=Math.random()*14,z=(Math.random()-.5)*40;p.set([x,y,z,x,y,z],i*6);e[i*2]=0;e[i*2+1]=1;}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));g.setAttribute('e',new T.BufferAttribute(e,1));
+  const m=new T.ShaderMaterial({uniforms:this.rainU,transparent:true,depthWrite:false,
+   vertexShader:`uniform float uT,uRain;uniform vec3 uFocus;attribute float e;varying float vA;
+void main(){vec3 s=position;float r=fract(s.x*12.9898+s.z*78.233+s.y*3.7);
+ float y=mod(s.y-uT*(11.+r*4.),14.);vec3 w=vec3(uFocus.x+mod(s.x-uFocus.x+20.,40.)-20.,y,uFocus.z+mod(s.z-uFocus.z+20.,40.)-20.);
+ w+=e*vec3(-.06,-.6,-.03);vA=r<uRain?.32+.18*r:0.;
+ gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+   fragmentShader:'varying float vA;void main(){if(vA<=0.)discard;gl_FragColor=vec4(.82,.87,.92,vA);}'});
+  const l=new T.LineSegments(g,m);l.frustumCulled=false;l.renderOrder=3;this.scene.add(l);this.rainFx=l;
+ }
+ /** how deep in a puddle (0..1) the point (x, z) of the coordinates in use is: the ground shader's puddles, worked out
+  * the same way, so a foot splashes where a puddle shows */
+ puddleAt(x:number,z:number){
+  const w=this.wx;if(!this.origin||w.wet<=0||w.pool<=0)return 0;
+  const wx=x+this.origin.x,wz=z+this.origin.z;if(rimAt(wx,wz)>.02)return 0;
+  const c=this.chunks.get(Math.floor(wx/CHUNK)+','+Math.floor(wz/CHUNK));let dirtA=0;
+  if(c){const cv=c.tex.image as HTMLCanvasElement,N=cv.width,u=c.box,X=Math.floor((wx-u.x)/u.z*N),Y=Math.floor((wz-u.y)/u.z*N);
+   const m=c.cx.getImageData(Math.min(N-1,Math.max(0,X)),Math.min(N-1,Math.max(0,Y)),1,1).data[0]/255;
+   const edge=m>.13?m+(fbmCPU(wx*.7,wz*.7)-.5)*.32:m-1;dirtA=sstep(.40,.47,edge);}
+  const pf=vnCPU(wx*.13+31,wz*.13+7)*.65+vnCPU(wx*.41+3,wz*.41+17)*.35,lim=.86+(.68-.86)*dirtA,th=1.02+(lim-1.02)*w.pool;
+  return sstep(th,th+.03,pf);
+ }
+ /** tests: the weather now, and setting it (hold: no change on its own for 10 minutes) */
+ weatherState(){return{...this.wx};}
+ setWeather(v:{rain?:number;wet?:number;pool?:number;hold?:boolean}){const w=this.wx;if(v.rain!==undefined){w.rain=w.want=v.rain;}if(v.wet!==undefined)w.wet=v.wet;if(v.pool!==undefined)w.pool=v.pool;if(v.hold)w.next=600;}
  // ---------- the ground in blocks ----------
  private chunkKeys(){
   const out=new Set<string>(),add=(x0:number,x1:number,z0:number,z1:number)=>{for(let i=Math.floor(x0/CHUNK);i<=Math.floor(x1/CHUNK);i++)for(let j=Math.floor(z0/CHUNK);j<=Math.floor(z1/CHUNK);j++)out.add(i+','+j);};
@@ -445,9 +502,9 @@ export class World{
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(nor,3));g.setIndex(new T.BufferAttribute(idx,1));g.computeBoundingSphere();
   // the mask's texel centres sit on the block's edges, so two blocks read the same value where they meet
   const N=LITE?128:256,hp=CHUNK/(2*(N-1)),box=new T.Vector3(x0-hp,z0-hp,CHUNK+2*hp),cv=document.createElement('canvas');cv.width=cv.height=N;
-  this.worldMask(cv.getContext('2d')!,N,{x:box.x,z:box.y,L:box.z});
+  const cx=cv.getContext('2d',{willReadFrequently:true})!;this.worldMask(cx,N,{x:box.x,z:box.y,L:box.z});
   const tex=new T.CanvasTexture(cv);tex.colorSpace=T.NoColorSpace;
-  const mesh=new T.Mesh(g,this.paintedGround(tex,box));mesh.receiveShadow=true;this.groundG.add(mesh);this.chunks.set(k,{mesh,tex});
+  const mesh=new T.Mesh(g,this.paintedGround(tex,box));mesh.receiveShadow=true;this.groundG.add(mesh);this.chunks.set(k,{mesh,tex,cx,box});
  }
  /** the joined region the hero has walked into (more than halfway along the trail), if not the current one */
  crossing(p:T.Vector3):BiomeId|null{
@@ -836,7 +893,7 @@ void main(){float edge=pow(abs(dot(normalize(vN),normalize(vV))),2.5);
  // the regions under the ground (up to 4, world coordinates): centre, then 1 for a mossy forest floor with patches of
  // fallen leaves (Profundezas) or for desert; blended by distance on the way between them. uOrigin: where the
  // coordinates in use lie in the world; uMaskBox: the square the mask covers (x, z, side)
- private groundU={uZ:{value:[0,1,2,3].map(()=>new T.Vector4())},uZN:{value:1},uOrigin:{value:new T.Vector2()},uMaskBox:{value:new T.Vector3(-150,-150,300)}};
+ private groundU={uWet:{value:0},uPool:{value:0},uRainK:{value:0},uGT:{value:0},uZ:{value:[0,1,2,3].map(()=>new T.Vector4())},uZN:{value:1},uOrigin:{value:new T.Vector2()},uMaskBox:{value:new T.Vector3(-150,-150,300)}};
  // trodden earth follows the layout: redrawn whenever the camp is rebuilt (the editor moves the fire, tents and pen)
  private drawMask(){
   const N=1024;if(!this.mask){const cv=document.createElement('canvas');cv.width=cv.height=N;this.mask=new T.CanvasTexture(cv);this.mask.colorSpace=T.NoColorSpace;}
@@ -890,7 +947,7 @@ varying vec3 vWP;uniform sampler2D uMask;uniform vec4 uZ[4];uniform float uZN;un
 #ifdef WORLD
 // world coordinates run to hundreds of metres: value noise read from a 256x256 table of random values (one filtered
 // read; exact, where a sin hash makes blocks and a float hash seams, and far cheaper than an integer hash on a weak GPU)
-uniform sampler2D uNoise;varying vec3 vZone;
+uniform sampler2D uNoise;varying vec3 vZone;uniform float uWet,uPool,uRainK,uGT;
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uNoise,(i+f+.5)/256.).r;}
 #else
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -965,7 +1022,25 @@ float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<
  // Profundezas: the canopy's dappled, cooler shade over the forest floor; the arena's clearing stays in the sun
  float canopy=smoothstep(22.,30.,dF)*fo;
  if(canopy>0.){float dap=smoothstep(.38,.62,fbm(wp*.16+vec2(7.,2.)));col*=mix(vec3(1.),mix(vec3(.55,.6,.64),vec3(.96),dap),canopy);}
- diffuseColor.rgb*=col;`);
+ float wetR=0.,pud=0.;
+ #ifdef WORLD
+ // rain: the ground darkens as it soaks, and puddles gather in the hollows of the flat ground, sooner on the trodden
+ // earth than in the grass (World.puddleAt works this out the same way, for the splashes)
+ if(uWet>0.){
+  float soak=uWet*(1.-de);wetR=soak;
+  col*=1.-soak*(.2+.18*dirtA);
+  float pf=vn(wp*.13+vec2(31.,7.))*.65+vn(wp*.41+vec2(3.,17.))*.35,lim=mix(.86,.68,dirtA),th=mix(1.02,lim,uPool);
+  pud=smoothstep(th,th+.03,pf)*smoothstep(.985,.998,up)*(1.-smoothstep(.02,.25,hy))*(1.-de);
+  if(pud>0.){
+   // rings where the drops fall in: one drop a cell, at its own pace
+   vec2 c=wp*1.6,ci=floor(c),rr=h22(ci);float ph=fract(uGT*(.9+rr.y*.6)+rr.x),d=length(fract(c)-.25-rr*.5);
+   float ring=(1.-smoothstep(0.,.05,abs(d-ph*.35)))*(1.-ph)*uRainK;
+   col=mix(col,lin(vec3(.3,.34,.35)),pud*.85)+ring*pud*.1;
+  }
+ }
+ #endif
+ diffuseColor.rgb*=col;`).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+ roughnessFactor=mix(roughnessFactor,.5,wetR*.6);roughnessFactor=mix(roughnessFactor,.06,pud);`);
   };
   if(MUNDO)mat.defines={WORLD:''};mat.customProgramCacheKey=()=>MUNDO?'painted-ground-w':'painted-ground';
   if(!own)this.paintedMat=mat;return mat;
@@ -1247,27 +1322,16 @@ float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<
   if(re){const ob=c.onBeforeCompile;c.onBeforeCompile=(sh,rd)=>{ob(sh,rd);recolorShader(sh,re);};}
   c.customProgramCacheKey=()=>re?'painted-wind-re':'painted-wind';this.windMats.set(m,c);return c;
  }
- // painted camp: soft round pollen in the sunlight and a few leaves falling round the hero, carried by the same wind
- private leaves:{mesh:T.InstancedMesh;p:Float32Array;look:AirLook}|null=null;
- private makeLeaves(look:AirLook){
-  const N=Math.round(look.leaves*(LITE&&this.biome!=='camp'?.5:1)),g=new T.PlaneGeometry(.26,.16);
-  const mat=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:1,vertexColors:false});
-  const mesh=new T.InstancedMesh(g,mat,N);mesh.frustumCulled=false;mesh.castShadow=false;
-  const pal=look.palette.map(x=>new T.Color(x));
-  // per leaf: x, y, z, spin phase, fall speed, flutter, time left lying on the ground
-  const p=new Float32Array(N*7);for(let i=0;i<N;i++){p[i*7]=(Math.random()-.5)*36;p[i*7+1]=Math.random()*7;p[i*7+2]=(Math.random()-.5)*36;p[i*7+3]=Math.random()*6.28;p[i*7+4]=look.fall+Math.random()*look.fallVar;p[i*7+5]=Math.random();mesh.setColorAt(i,pal[i%pal.length]);}
-  (this.worldOn?this.fx:this.group).add(mesh);this.leaves={mesh,p,look};
- }
- // drifting air: spores, glowing motes, ash, snow, blowing sand
+ private airLook:AirLook|null=null;
  private makeAir(kind:string){
-  if(kind==='none')return;
+  this.airLook=null;if(kind==='none')return;
   const look=PAINTED&&PAINT_IDS.has(this.biome)?AIR[this.biome]:undefined;
   if(look){
    const N=Math.round(look.motes*(LITE&&this.biome!=='camp'?.5:1)),pos=new Float32Array(N*3),v=new Float32Array(N);
    for(let i=0;i<N;i++){pos[i*3]=(Math.random()-.5)*50;pos[i*3+1]=.3+Math.random()*6;pos[i*3+2]=(Math.random()-.5)*50;v[i]=Math.random();}
    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(pos,3));
    this.air=new T.Points(geo,new T.PointsMaterial({map:glowTex(look.inner,look.outer),color:look.color,size:look.size,transparent:true,opacity:look.opacity,depthWrite:false,blending:T.AdditiveBlending}));
-   this.air.frustumCulled=false;this.airV=v;(this.worldOn?this.fx:this.group).add(this.air);this.makeLeaves(look);return;
+   this.air.frustumCulled=false;this.airV=v;(this.worldOn?this.fx:this.group).add(this.air);this.airLook=look;return;
   }
   const N=kind==='snow'?900:kind==='sand'?700:500,pos=new Float32Array(N*3),v=new Float32Array(N);
   for(let i=0;i<N;i++){pos[i*3]=(Math.random()-.5)*50;pos[i*3+1]=Math.random()*12;pos[i*3+2]=(Math.random()-.5)*50;v[i]=Math.random();}
@@ -1283,28 +1347,19 @@ float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<
   for(const s of this.surfaces)s.uniforms.uT.value+=dt;
   for(const s of this.portalMats)s.uniforms.uT.value+=dt;
   for(const looks of this.zones?[...this.zones.values()].map(z=>z.portalLook):[this.portalLook])for(const p of looks.values()){if(p.shown!==p.want){p.shown=p.want>p.shown?Math.min(p.want,p.shown+dt/1.5):Math.max(p.want,p.shown-dt/.6);this.portalPose(p);}if(p.g.visible){p.shards.rotation.y+=dt*.6;p.shards.position.y=Math.sin(t*1.4)*.12;}}
-  if(this.zones&&this.origin){const w=this.weights(focus),k=w.k<=.1?0:w.k>=.9?1:((w.k-.1)/.8)**2*(3-2*(w.k-.1)/.8);if(w.other&&k>0)this.blendLook(lookOf(this.biome),lookOf(w.other),k);else if(this.blended)this.blendLook(lookOf(this.biome),lookOf(this.biome),0);this.blended=k>0;}
+  if(this.zones&&this.origin){
+   this.weather(dt,focus);
+   const w=this.weights(focus),k=w.k<=.1?0:w.k>=.9?1:((w.k-.1)/.8)**2*(3-2*(w.k-.1)/.8),o=this.wx.rain,way=!!w.other&&k>0;
+   if(way||o>0){this.blendLook(lookOf(this.biome),way?lookOf(w.other!):lookOf(this.biome),way?k:0);if(o>0)this.overcast(o);this.blended=true;}
+   else if(this.blended){this.blendLook(lookOf(this.biome),lookOf(this.biome),0);this.blended=false;}
+  }
   if(this.air&&this.airV){const p=this.air.geometry.attributes.position as T.BufferAttribute,a=p.array as Float32Array,k=this.airKind;
    for(let i=0;i<this.airV.length;i++){const v=this.airV[i];let x=a[i*3],y=a[i*3+1],z=a[i*3+2];
-    if(this.leaves){const L=this.leaves.look;y+=(Math.sin(t*.8+v*9)*.18+L.rise*(.5+v))*dt;x+=(WIND_DIR.x*L.drift+Math.cos(t*.6+v*7)*.15)*dt;z+=(WIND_DIR.z*L.drift+Math.sin(t*.5+v*5)*.12)*dt;if(y>6.3)y=.3;}
+    if(this.airLook){const L=this.airLook;y+=(Math.sin(t*.8+v*9)*.18+L.rise*(.5+v))*dt;x+=(WIND_DIR.x*L.drift+Math.cos(t*.6+v*7)*.15)*dt;z+=(WIND_DIR.z*L.drift+Math.sin(t*.5+v*5)*.12)*dt;if(y>6.3)y=.3;}
     else if(k==='snow'){y-=dt*(.8+v*.8);x+=Math.sin(t*.7+v*9)*dt*.4;}else if(k==='ash'){y-=dt*(.3+v*.4);x+=dt*.3;}else if(k==='sand'){x+=dt*(4+v*5);y+=Math.sin(t*2+v*7)*dt*.3;}else{y+=Math.sin(t*.8+v*9)*dt*.25;x+=Math.cos(t*.6+v*7)*dt*.25;}
     if(y<0)y+=12;if(y>12)y-=12;if(x-focus.x>25)x-=50;if(x-focus.x<-25)x+=50;if(z-focus.z>25)z-=50;if(z-focus.z<-25)z+=50;a[i*3]=x;a[i*3+1]=y;a[i*3+2]=z;}
    p.needsUpdate=true;}
   this.windT.value=t;
-  if(this.leaves){const {mesh,p,look}=this.leaves,m4=new T.Matrix4(),q=new T.Quaternion(),e=new T.Euler(),v=new T.Vector3(),one=new T.Vector3(1,1,1),sc=new T.Vector3();
-   const near=(x:number,z:number)=>Math.abs(x-focus.x)<=20&&Math.abs(z-focus.z)<=20;
-   for(let i=0;i<mesh.count;i++){const o=i*7,ph=p[o+3],fl=p[o+5];
-    // lying on the ground: flat, still, shrinking away in its last half second; then (-1) it starts again above
-    if(p[o+6]>0&&near(p[o],p[o+2])){p[o+6]-=dt;if(p[o+6]>0){e.set(-Math.PI/2,0,ph);q.setFromEuler(e);const k=Math.min(1,p[o+6]/.5);m4.compose(v.set(p[o],p[o+1],p[o+2]),q,sc.set(k,k,k));mesh.setMatrixAt(i,m4);continue;}p[o+6]=-1;}
-    p[o+1]-=dt*p[o+4]*(.8+.4*Math.sin(t*2.2+ph));
-    p[o]+=(WIND_DIR.x*look.push+Math.sin(t*1.3+ph)*.55)*dt;p[o+2]+=(WIND_DIR.z*look.push+Math.cos(t*1.1+ph*1.7)*.45)*dt;
-    const ground=this.heightAt(p[o],p[o+2])+.03,far=!near(p[o],p[o+2]);
-    // landed: rests a while where the region lets leaves lie
-    if(p[o+1]<ground&&look.rest&&p[o+6]===0&&!far){p[o+1]=ground;p[o+6]=look.rest*(.5+Math.random());i--;continue;}
-    // landed, or left the hero's surroundings: start again above, somewhere upwind
-    if(p[o+1]<ground||far||p[o+6]!==0){p[o+6]=0;p[o]=focus.x+(Math.random()-.5)*34-WIND_DIR.x*4;p[o+2]=focus.z+(Math.random()-.5)*34-WIND_DIR.z*4;p[o+1]=3.5+Math.random()*4;}
-    const sp=t*(1.6+fl*2.2)+ph;e.set(sp*1.7,sp,Math.sin(sp*1.3)*1.2);q.setFromEuler(e);m4.compose(v.set(p[o],p[o+1],p[o+2]),q,one);mesh.setMatrixAt(i,m4);}
-   mesh.instanceMatrix.needsUpdate=true;}
   this.moon.target.position.copy(focus);this.moon.position.set(focus.x+this.sunOff.x,this.sunOff.y,focus.z+this.sunOff.z);
  }
  ao:GTAOPass|null=null;private sunOff=new T.Vector3(-14,26,10);private blended=false;
