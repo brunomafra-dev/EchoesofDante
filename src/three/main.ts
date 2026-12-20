@@ -695,6 +695,7 @@ function goBiome(id:BiomeId,from:0|1|-1=0){
 // sites and markers are renewed as on arrival, without a loading fade
 function crossTo(id:BiomeId){
   collectDrops();const off=world.enter(id);pos.x-=off.x;pos.z-=off.z;if(pet){pet.g.position.x-=off.x;pet.g.position.z-=off.z;}
+  for(const p of peers.values()){p.char.root.position.x-=off.x;p.char.root.position.z-=off.z;if(p.pet){p.pet.g.position.x-=off.x;p.pet.g.position.z-=off.z;}}
   sealPortals();if(mode==='play'){sound.music(id);sound.ambient(id);}vfx.clearEmitters();for(const f of world.flameSpots)vfx.campfire(f.p,f.s);
   for(const e of enemies)e.dispose();enemies.length=0;clearShots();boss=null;bossBeaten=false;biomeKills=0;$('bossbar').classList.remove('on');populate();synced=false;paid.clear();asks.length=0;mobEvents.length=0;fullT=0;
   placeSites();guarded.clear();scan=null;refreshMarkers();spawnT=2;banner(BIOMES[id].name);renderBiomes();
@@ -846,7 +847,7 @@ const net=new Net({
   joined:(id,p)=>{void addPeer(id,p);toast(`${p.name} entrou na sala`);sfx('ui');if(coopShown())openCoop();},
   profile:peerProfile,
   left:id=>{const p=peers.get(id);if(p)toast(`${p.profile.name} saiu da sala`);dropPeer(id);if(coopShown())openCoop();},
-  state:(id,s)=>{const p=peers.get(id);if(!p)return;if(p.biome!==s.b)p.seen=false;p.biome=s.b;p.x=s.x;p.z=s.z;p.h=s.h;p.anim=s.a;p.hp=s.hp;p.ps=s.p??null;p.at=performance.now();},
+  state:(id,s)=>{const p=peers.get(id);if(!p)return;if(p.biome!==s.b&&!MUNDO)p.seen=false;p.biome=s.b;p.x=s.x;p.z=s.z;p.h=s.h;p.anim=s.a;p.hp=s.hp;p.ps=s.p??null;p.at=performance.now();},
   event:(id,e)=>peerEvent(id,e),
   error:text=>{coopError=text;toast(text);if(coopShown())openCoop();},
   closed:()=>{for(const id of [...peers.keys()])dropPeer(id);stopSharing();toast('Você saiu da sala');renderRoomChip();},
@@ -942,16 +943,20 @@ function updateSharing(dt:number){
    if(full)d.push([e.netId,e.kind,e.habitat,r2(e.home.x),r2(e.home.z)]);}
   net.mobs({l,...(full?{d}:{}),...(mobEvents.length?{e:mobEvents.splice(0,24)}:{})});
 }
+// where another player's region lies in this game's coordinates: this region, or in the continuous world a joined
+// region loaded around it (they are seen on the trail and across it); null when it is not on screen
+const HERE={x:0,z:0};
+function peerOff(b:BiomeId|''){return !b?null:b===world.biome?HERE:MUNDO?world.zoneOffset(b):null;}
 function updatePeers(dt:number){
   if(!peers.size)return;
   const show=mode==='play',covered=$('modal').classList.contains('on');
   for(const p of peers.values()){
-   const here=show&&p.ready&&p.biome===world.biome;p.char.root.visible=here;
-   if(!here){p.label.style.display='none';if(p.pet)p.pet.g.visible=false;continue;}
-   const r=p.char.root.position;if(!p.seen){r.set(p.x,0,p.z);p.seen=true;}
-   const k=Math.min(1,dt*10);r.x+=(p.x-r.x)*k;r.z+=(p.z-r.z)*k;
+   const off=show&&p.ready?peerOff(p.biome):null,here=!!off;p.char.root.visible=here;
+   if(!off){p.seen=false;p.label.style.display='none';if(p.pet)p.pet.g.visible=false;continue;}
+   const r=p.char.root.position,tx=p.x+off.x,tz=p.z+off.z;if(!p.seen){r.set(tx,0,tz);p.seen=true;}
+   const k=Math.min(1,dt*10);r.x+=(tx-r.x)*k;r.z+=(tz-r.z)*k;
    if(p.char.model){const m=p.char.model;if(now()<p.spinUntil)m.rotation.y-=dt*19;else{let d=p.h-m.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));m.rotation.y+=d*Math.min(1,dt*12);}}
-   syncPeerPet(p,dt);
+   syncPeerPet(p,dt,off);
    if(p.char.has(p.anim))p.char.play(p.anim,{fade:.15});
    p.char.update(dt);
    gv.copy(r).setY(2.25);gv.project(camera);
@@ -967,13 +972,13 @@ function sendState(){if(!net.on||mode!=='play')return;const g=pet?.g;
 setInterval(sendState,700);
 // the beast of another tamer: the same creature, following what its owner's game says
 const PET_MOTIONS=new Set<string>(['idle','move','run','attack','hit','jump']);
-function syncPeerPet(p:Peer,dt:number){
+function syncPeerPet(p:Peer,dt:number,off:{x:number;z:number}){
   const id=p.ps&&isPet(p.profile.pet)?p.profile.pet:null;
   if(p.pet&&p.pet.id!==id){p.pet.remove();p.pet=null;}
   if(!id||!p.ps){if(p.pet)p.pet.g.visible=false;return;}
   const s=p.ps;if(!p.pet){p.pet=new Pet(id);p.pet.g.visible=false;}
-  const g=p.pet.g;if(!g.visible){g.position.set(s.x,s.y,s.z);g.rotation.y=s.h;g.visible=true;}
-  const k=Math.min(1,dt*10);g.position.x+=(s.x-g.position.x)*k;g.position.z+=(s.z-g.position.z)*k;g.position.y+=(s.y-g.position.y)*Math.min(1,dt*14);
+  const g=p.pet.g,sx=s.x+off.x,sz=s.z+off.z;if(!g.visible){g.position.set(sx,s.y,sz);g.rotation.y=s.h;g.visible=true;}
+  const k=Math.min(1,dt*10);g.position.x+=(sx-g.position.x)*k;g.position.z+=(sz-g.position.z)*k;g.position.y+=(s.y-g.position.y)*Math.min(1,dt*14);
   let d=s.h-g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));g.rotation.y+=d*Math.min(1,dt*12);
   if(PET_MOTIONS.has(s.a))p.pet.play(s.a as Motion);p.pet.look?.mixer?.update(dt);
   if(s.y>.2)vfx.petTrail(g.position);
@@ -982,8 +987,8 @@ function syncPeerPet(p:Peer,dt:number){
 const SHOT_SFX:Record<Kind,Sfx>={pulse:'shot',filament:'filament',fire:'fire',water:'water',earth:'earth',energy:'energy'};
 const isElement=(w:string|undefined):w is Element=>!!w&&w in ELEMENT_COLORS;
 function peerEvent(id:string,e:NetEvent){
-  const p=peers.get(id);if(!p||!p.char.root.visible)return;
-  const at=new T.Vector3(e.x,0,e.z),dir=new T.Vector3(Math.sin(e.h),0,Math.cos(e.h));
+  const p=peers.get(id);if(!p||!p.char.root.visible)return;const off=peerOff(p.biome);if(!off)return;
+  const at=new T.Vector3(e.x+off.x,0,e.z+off.z),dir=new T.Vector3(Math.sin(e.h),0,Math.cos(e.h));
   const astral=p.profile.cls==='astral';
   if(e.k==='shot'&&e.w&&e.w in SHOT_SFX){const k=e.w as Kind;ghostShot(k,at.clone().setY(e.y??1.2),dir,e.v??20,e.l??1.2);sfx(SHOT_SFX[k],at);if(astral&&isElement(k))p.char.setGlow(ELEMENT_COLORS[k]);}
   else if(e.k==='slash'){vfx.slash(p.char.root.position,e.h,!!e.r);sfx('swing',at);}
@@ -1001,7 +1006,7 @@ function renderRoomChip(){roomChip.classList.toggle('on',net.on);if(net.on)roomC
 function openCoop(){
   const m=$('modal'),body=$('mbody');m.classList.remove('talking','wide');talking=null;$('mtitle').textContent='Jogar junto';
   if(net.on){
-   const link=`${location.origin}${location.pathname}?sala=${net.code}`;
+   const link=`${location.origin}${location.pathname}?sala=${net.code}${MUNDO?'&mundo':''}`;   // the continuous world: the friend opens it too
    body.innerHTML=`<p class="note">Passe o código ou o link para até três amigos. Cada um joga com o próprio personagem e guarda o próprio progresso; vocês se veem na mesma região.</p><div class="roomcode">${net.code}</div><p class="roomlink"><input readonly value="${link}"><button id="c-copy">Copiar link</button></p>`+
     `<ul class="members"><li><b>${heroName()||'Você'}</b> · ${kit().name} · Nv ${gear.level} · ${BIOMES[world.biome].name} <em>você</em></li>${[...peers.values()].map(p=>`<li><b>${p.profile.name.replace(/</g,'')}</b> · ${CLASSES[p.profile.cls as ClassId]?.name??''} · Nv ${p.profile.level} · ${p.biome?BIOMES[p.biome].name:'chegando…'}</li>`).join('')}</ul>`+
     `<p class="note">Na mesma região vocês enfrentam as mesmas criaturas e o mesmo guardião. Experiência, saque e missões são de cada um.</p><button class="act" id="c-leave">Sair da sala</button>`;
@@ -1585,7 +1590,7 @@ function frame(){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{frame();requestAnimationFrame(()=>$('loading').remove());}));
 })();
 // QA hooks
-(window as unknown as {__d3:unknown}).__d3={get state(){return{level:gear.level,xp:gear.xp,hpMax,potions:gear.potions,credits:gear.economy.credits,materials:[...gear.economy.materials],bag:gear.bag.map(i=>i.id),worn:{...gear.slots},drops:drops.length,mode,hp,mana,kills,dead,anim:hero.currentName,pos:pos.toArray(),clips:[...hero.clips.keys()],enemies:enemies.length,look,name:heroName(),pet:pet?.id??null,petPos:pet?pet.g.position.toArray():null,petAnim:pet?.look?.cur??null,shield:now()<shieldUntil,biome:world.biome,roster:roster.list.map(h=>h.name),reachable:BIOME_ORDER.filter(reachable)};},orbit:(y?:number,p?:number,z?:number)=>{if(y!==undefined)camYaw=y;if(p!==undefined)camPitch=p;if(z!==undefined)zoom=z;return{yaw:camYaw,pitch:camPitch,zoom,cam:camera.position.toArray(),hero:pos.toArray(),skillReady:skillReady-now()};},cam:(px:number,py:number,pz:number,tx:number,ty:number,tz:number)=>{fixedCam=px===undefined?null:[new T.Vector3(px,py,pz),new T.Vector3(tx,ty,tz)];},advance:(sec:number)=>{for(let i=0;i<sec*30;i++)tick(1/30);},vfx,goBiome,bossNow:()=>{biomeKills=99;},scene:world.scene,hero,renderer,npcs:(v:boolean)=>{for(const n of npcs)n.char.root.visible=v;npcHidden=!v;},shadows:(v:boolean)=>{renderer.shadowMap.enabled=v;world.scene.traverse(o=>{const m=(o as T.Mesh).material as T.Material|undefined;if(m)m.needsUpdate=true;});},finish:(s?:number,p?:number)=>{if(s!==undefined){finishStep=s;world.finishStep(s);}if(p!==undefined){pr=p;renderer.setPixelRatio(p);resize();}return{step:finishStep,pr,quality};},perf:(n=10)=>{const t0=performance.now();for(let i=0;i<n;i++)tick(1/30);const t1=performance.now();renderer.info.autoReset=false;renderer.info.reset();world.render(camera,time);const calls=renderer.info.render.calls,tris=renderer.info.render.triangles;renderer.info.autoReset=true;const t2=performance.now();for(let i=0;i<n;i++){if(quality==='high')world.render(camera,time);else renderer.render(world.scene,camera);}const t3=performance.now();let lights=0,meshes=0,skinned=0;world.scene.traverseVisible(o=>{if((o as T.Light).isLight)lights++;if((o as T.Mesh).isMesh)meshes++;if((o as T.SkinnedMesh).isSkinnedMesh)skinned++;});return{tick:+((t1-t0)/n).toFixed(2),render:+((t3-t2)/n).toFixed(1),calls,tris,programs:renderer.info.programs?.length,lights,meshes,skinned,pr:renderer.getPixelRatio()};},journal:()=>journal,sharing:()=>({id:net.id,keeper:keeperId(),following:following(),sharing:sharing(),synced}),killLog:()=>killLog,safe:()=>{hp=hpMax;mana=100;invulnUntil=now()+1.5;if(dead){dead=false;document.body.classList.remove('dead');hero.play('Idle_Loop',{fade:.1});}},mobs:()=>enemies.map(e=>({i:e.netId,sl:e.slowed,k:e.kind,p:e.puppet,s:e.state,hp:+e.hp.toFixed(1),x:+e.pos.x.toFixed(2),z:+e.pos.z.toFixed(2)})),peerInfo:()=>[...peers.values()].map(p=>({name:p.profile.name,cls:p.profile.cls,vis:p.char.root.visible,pet:p.pet?.id??null,petVis:p.pet?.g.visible??false,petPos:p.pet?p.pet.g.position.toArray().map(v=>+v.toFixed(2)):null})),ghosts:()=>projs.filter(x=>x.ghost).length,tp:(x:number,z:number)=>{pos.set(x,0,z);},world,get splashes(){return splashN;},interact,openPen,pet:()=>pet,petHurt:(d:number)=>pet?.hurt(d,pet.g.position.clone().setZ(pet.g.position.z+1)),beat:(k:string)=>{journal.beat(k);sealPortals();renderBiomes();},gear:()=>gear,xp:(n:number)=>gainXp(n,pos),give:(id:EquipmentId)=>{gear.take(id);hud();},openGear,openService:(id:NpcId)=>openService(id),drink:drinkPotion,refreshGear,hurt:(d:number,close=false)=>damage(d,pos.clone().setZ(pos.z+1),close),dropAt:()=>drops.map(d=>[d.g.position.x,d.g.position.z,d.item??null]),talkTo:(id:string)=>{const n=npcs.find(x=>x.def.id===id);if(n){pos.set(n.pos.x,0,n.pos.z+1.6);openTalk(n);}},goal:(id:string)=>{const g=journal.open().find(x=>x.id===id);if(g)goalDone(g);},enter,change,tryAttack,roll,skill:(hold=.6)=>{skillDown();later(hold,skillUp);},cycleElement,keys,aim:(x:number,z:number)=>{qaAim=true;aimPoint.set(x,0,z);},qa:{T,ink,menace,renderer,glb:(u:string)=>new GLTFLoader().loadAsync(u)},list:()=>enemies,habs:()=>habs,hp:()=>hp,bars:()=>[bars.size,mode],spawn:(x:number,z:number,k:SpeciesId='crawler')=>{const e=new Creature(k,x,z,world.scene);enemies.push(e);return e;},mount:(px:number,py:number,pz:number,rx:number,ry:number,rz:number)=>{if(hero.weapon){hero.weapon.position.set(px,py,pz);hero.weapon.rotation.set(rx,ry,rz);}},zoom:(z:number)=>{zoom=z;},close:(bone:string,x:number,y:number,z:number)=>{close=bone?{bone,off:new T.Vector3(x,y,z)}:null;},calib:(tx:number,ty:number,tz:number)=>{
+(window as unknown as {__d3:unknown}).__d3={get state(){return{level:gear.level,xp:gear.xp,hpMax,potions:gear.potions,credits:gear.economy.credits,materials:[...gear.economy.materials],bag:gear.bag.map(i=>i.id),worn:{...gear.slots},drops:drops.length,mode,hp,mana,kills,dead,anim:hero.currentName,pos:pos.toArray(),clips:[...hero.clips.keys()],enemies:enemies.length,look,name:heroName(),pet:pet?.id??null,petPos:pet?pet.g.position.toArray():null,petAnim:pet?.look?.cur??null,shield:now()<shieldUntil,biome:world.biome,roster:roster.list.map(h=>h.name),reachable:BIOME_ORDER.filter(reachable)};},orbit:(y?:number,p?:number,z?:number)=>{if(y!==undefined)camYaw=y;if(p!==undefined)camPitch=p;if(z!==undefined)zoom=z;return{yaw:camYaw,pitch:camPitch,zoom,cam:camera.position.toArray(),hero:pos.toArray(),skillReady:skillReady-now()};},cam:(px:number,py:number,pz:number,tx:number,ty:number,tz:number)=>{fixedCam=px===undefined?null:[new T.Vector3(px,py,pz),new T.Vector3(tx,ty,tz)];},advance:(sec:number)=>{for(let i=0;i<sec*30;i++)tick(1/30);},vfx,goBiome,bossNow:()=>{biomeKills=99;},scene:world.scene,hero,renderer,npcs:(v:boolean)=>{for(const n of npcs)n.char.root.visible=v;npcHidden=!v;},shadows:(v:boolean)=>{renderer.shadowMap.enabled=v;world.scene.traverse(o=>{const m=(o as T.Mesh).material as T.Material|undefined;if(m)m.needsUpdate=true;});},finish:(s?:number,p?:number)=>{if(s!==undefined){finishStep=s;world.finishStep(s);}if(p!==undefined){pr=p;renderer.setPixelRatio(p);resize();}return{step:finishStep,pr,quality};},perf:(n=10)=>{const t0=performance.now();for(let i=0;i<n;i++)tick(1/30);const t1=performance.now();renderer.info.autoReset=false;renderer.info.reset();world.render(camera,time);const calls=renderer.info.render.calls,tris=renderer.info.render.triangles;renderer.info.autoReset=true;const t2=performance.now();for(let i=0;i<n;i++){if(quality==='high')world.render(camera,time);else renderer.render(world.scene,camera);}const t3=performance.now();let lights=0,meshes=0,skinned=0;world.scene.traverseVisible(o=>{if((o as T.Light).isLight)lights++;if((o as T.Mesh).isMesh)meshes++;if((o as T.SkinnedMesh).isSkinnedMesh)skinned++;});return{tick:+((t1-t0)/n).toFixed(2),render:+((t3-t2)/n).toFixed(1),calls,tris,programs:renderer.info.programs?.length,lights,meshes,skinned,pr:renderer.getPixelRatio()};},journal:()=>journal,sharing:()=>({id:net.id,keeper:keeperId(),following:following(),sharing:sharing(),synced}),killLog:()=>killLog,safe:()=>{hp=hpMax;mana=100;invulnUntil=now()+1.5;if(dead){dead=false;document.body.classList.remove('dead');hero.play('Idle_Loop',{fade:.1});}},mobs:()=>enemies.map(e=>({i:e.netId,sl:e.slowed,k:e.kind,p:e.puppet,s:e.state,hp:+e.hp.toFixed(1),x:+e.pos.x.toFixed(2),z:+e.pos.z.toFixed(2)})),peerInfo:()=>[...peers.values()].map(p=>({name:p.profile.name,cls:p.profile.cls,vis:p.char.root.visible,b:p.biome,pos:[+p.char.root.position.x.toFixed(2),+p.char.root.position.z.toFixed(2)],pet:p.pet?.id??null,petVis:p.pet?.g.visible??false,petPos:p.pet?p.pet.g.position.toArray().map(v=>+v.toFixed(2)):null})),ghosts:()=>projs.filter(x=>x.ghost).length,tp:(x:number,z:number)=>{pos.set(x,0,z);},world,get splashes(){return splashN;},interact,openPen,pet:()=>pet,petHurt:(d:number)=>pet?.hurt(d,pet.g.position.clone().setZ(pet.g.position.z+1)),beat:(k:string)=>{journal.beat(k);sealPortals();renderBiomes();},gear:()=>gear,xp:(n:number)=>gainXp(n,pos),give:(id:EquipmentId)=>{gear.take(id);hud();},openGear,openService:(id:NpcId)=>openService(id),drink:drinkPotion,refreshGear,hurt:(d:number,close=false)=>damage(d,pos.clone().setZ(pos.z+1),close),dropAt:()=>drops.map(d=>[d.g.position.x,d.g.position.z,d.item??null]),talkTo:(id:string)=>{const n=npcs.find(x=>x.def.id===id);if(n){pos.set(n.pos.x,0,n.pos.z+1.6);openTalk(n);}},goal:(id:string)=>{const g=journal.open().find(x=>x.id===id);if(g)goalDone(g);},enter,change,tryAttack,roll,skill:(hold=.6)=>{skillDown();later(hold,skillUp);},cycleElement,keys,aim:(x:number,z:number)=>{qaAim=true;aimPoint.set(x,0,z);},qa:{T,ink,menace,renderer,glb:(u:string)=>new GLTFLoader().loadAsync(u)},list:()=>enemies,habs:()=>habs,hp:()=>hp,bars:()=>[bars.size,mode],spawn:(x:number,z:number,k:SpeciesId='crawler')=>{const e=new Creature(k,x,z,world.scene);enemies.push(e);return e;},mount:(px:number,py:number,pz:number,rx:number,ry:number,rz:number)=>{if(hero.weapon){hero.weapon.position.set(px,py,pz);hero.weapon.rotation.set(rx,ry,rz);}},zoom:(z:number)=>{zoom=z;},close:(bone:string,x:number,y:number,z:number)=>{close=bone?{bone,off:new T.Vector3(x,y,z)}:null;},calib:(tx:number,ty:number,tz:number)=>{
  const w=hero.weapon,h=hero.hand;if(!w||!h)return null;hero.model.updateMatrixWorld(true);
  const mq=hero.model.getWorldQuaternion(new T.Quaternion()),hq=h.getWorldQuaternion(new T.Quaternion());
  const hm=mq.clone().invert().multiply(hq);const wq=hm.clone().multiply(w.quaternion);

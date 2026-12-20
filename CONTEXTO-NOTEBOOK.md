@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 20/12/2026 (mundo contínuo: fase 1 e chuva aprovadas; clima por região e fase 2 publicados em 20/12, aguardando avaliação). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 20/12/2026 (mundo contínuo: fases 0, 1 e 2, chuva e clima aprovados; fase 3, coop, publicada em 20/12, aguardando avaliação). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -35,13 +35,14 @@ Atualizado em 20/12/2026 (mundo contínuo: fase 1 e chuva aprovadas; clima por r
 - **Fase 0 (11/12):** "a sensação de ringue foi embora", mas lento no PC antigo (Celeron N5105, Intel UHD, D3D11, a própria máquina do agente). O desempenho foi corrigido; `?mundo` roda a ~30 fps ali.
 - **Fase 1 e chuva aprovadas em 13/12** ("aprovadissimo ficou mto bom"). Zonas sob demanda, chão em blocos de 60 m, sem travadas longas; chuva com chão molhado, poças e respingo (`?chuva` começa chovendo).
 - **Clima por região (13/12):** a chuva não é fixa. `CLIMATE` em `world.ts`: acampamento às vezes, Profundezas sempre (garoa a toró), Siroco, Fratura e Caldeira nunca. A chuva chega ao longo da trilha.
-- **Fase 2 feita em 13/12, QA e publicação em 20/12, aguarda avaliação:**
+- **Fase 2 aprovada em 20/12** ("aprovado, segue pra fase 3"):
   - barreira de energia na trilha para região fechada, com aviso, que apaga quando o chefe cai;
   - Atlas com as trilhas reais e a seta do herói;
   - feixes dos objetivos das vizinhas vistos da trilha;
   - chegada: o personagem guarda `at` e reaparece onde estava.
   - Links: `3d.html?mundo` e, para ver a barreira, `&zonas=camp,domain,dunes` (Siroco antigo).
-- **Depois:** fase 3 (coop por zona), fase 4 (outras regiões, Siroco refeito), fase 5 (celular). Esperar a avaliação antes.
+- **Fase 3 (coop) publicada em 20/12, aguarda avaliação:** os jogadores se veem na trilha e na região vizinha; atravessar sem pulo; dono das criaturas por região como antes; link da sala com `&mundo`. O `relay3d.mjs` aceita posições até ±400 m (`SPAN`, antes 60): **online só vale depois do deploy manual do usuário no Render** (avisado).
+- **Depois:** fase 4 (outras regiões, Siroco refeito), fase 5 (celular). Esperar a avaliação antes.
 - **A olhar:** com a câmera baixa, perto da saída norte das Profundezas, aparecem faixas laranjas chapadas no chão em X. Já existiam antes da fase 2; origem não achada.
 - **Frente pedida, sem data:** música e efeitos sonoros de hoje estão "muito ruins" para o usuário. Não mexido ainda.
 - **Gosto do usuário:** nada de folhas ou partículas chapadas e quadradas voando (13/12).
@@ -70,7 +71,8 @@ Atualizado em 20/12/2026 (mundo contínuo: fase 1 e chuva aprovadas; clima por r
 - Editor: `editor-check.mjs <pasta> [base] [gpu]` grava o `camp.json` e o restaura no fim. Gancho `window.__editor`.
 - Morros: `camp-mounds.mjs <pasta> [base] [gpu]`. Teste colisão andando (o `tp` não passa pela colisão); círculos de colisão precisam se sobrepor.
 - Neste estilo, relevo só aparece de cima com cor; árvores em morros precisam ser baixas (câmera a 10,5 m).
-- Coop com dois navegadores: Vite com `COOP3D_STALE=60000`; `COOP3D_LOG=1` registra trocas de dono.
+- Coop com dois navegadores: Vite com `COOP3D_STALE=60000`; `COOP3D_LOG=1` registra trocas de dono. No mundo contínuo: `world-coop.mjs [base] d3d11` (neste PC; `gpu` no notebook). Com SwiftShader os dois navegadores travam aqui. `relay-mobs` deve rodar com o serviço isolado.
+- Vite em segundo plano: inicie com `node node_modules/vite/bin/vite.js`, não com `npx`. Parar a tarefa do `npx` deixa o node vivo segurando a porta.
 - Ganchos `window.__d3`: `safe()` cura (nunca `hurt(-N)`), `advance`, `tp`, `spawn`, `goBiome`, `mobs`, `pet`, `cam`, `perf`, `world` (`trailAt`, `walkable`, `lockTrail`).
 - Desempenho real: `real-fps.mjs [base] [w] [h] [modos]` mede fps de verdade (janela visível, D3D11); `world-diag.mjs` desliga partes uma a uma. O `perf()` só mede a CPU: não confie nele para a placa de vídeo.
 - Mundo contínuo: `world-walk.mjs [base] [gpu] [celular=1]` atravessa andando e volta; `world-stream.mjs` (3 zonas, tempo real) confere carga e descarga e o pior quadro; `world-stream-prof.mjs` perfila isso; `world-portal`, `world-lock`, `world-cost`. Antes e depois: rode o mesmo script com o site no ar como base (versão anterior). Ruído de shader em coordenadas grandes: use a tabela de ruído (`noiseTex`).

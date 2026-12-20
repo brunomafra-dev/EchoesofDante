@@ -10,6 +10,9 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX = 4, RATE = 80;
 // a keeper that stops answering this long loses the region (a hidden tab says so at once, with 'away')
 const STALE = Number(process.env.COOP3D_STALE) || 5000;
+// how far from its region's centre a player, a creature or a fight can be: the region and, in the continuous world
+// (3d.html?mundo), the trails out of it up to where the next region begins (the Profundezas to the Siroco is ~300 m)
+const SPAN = 400;
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0;
 const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
 
@@ -29,9 +32,9 @@ function cleanProfile(p) {
 // one moment of a player: place, facing, animation, region and life
 function cleanState(s) {
   if (!s || typeof s !== 'object' || !BIOMES.has(s.b)) return null;
-  const out = { x: num(s.x, -60, 60), z: num(s.z, -60, 60), h: num(s.h, -100, 100), a: str(s.a, 24), b: s.b, hp: num(s.hp, 0, 1), t: num(s.t, 0, 1e12) };
+  const out = { x: num(s.x, -SPAN, SPAN), z: num(s.z, -SPAN, SPAN), h: num(s.h, -100, 100), a: str(s.a, 24), b: s.b, hp: num(s.hp, 0, 1), t: num(s.t, 0, 1e12) };
   // the tamer's beast, drawn beside its owner on the other screens
-  if (s.p && typeof s.p === 'object') out.p = { x: num(s.p.x, -60, 60), z: num(s.p.z, -60, 60), h: num(s.p.h, -100, 100), y: num(s.p.y, 0, 4), a: str(s.p.a, 12) };
+  if (s.p && typeof s.p === 'object') out.p = { x: num(s.p.x, -SPAN, SPAN), z: num(s.p.z, -SPAN, SPAN), h: num(s.p.h, -100, 100), y: num(s.p.y, 0, 4), a: str(s.p.a, 12) };
   return out;
 }
 // a moment worth seeing on the other screens: an attack, a skill, a hit, a fall
@@ -40,7 +43,7 @@ function cleanEvent(e) {
   const kind = str(e.k, 16);
   if (!['attack', 'skill', 'dash', 'down', 'up', 'emote', 'shot', 'slash', 'beam', 'field', 'twist', 'pet'].includes(kind)) return null;
   // shots carry height, kind, speed and life; fields their element and delay; the whirl its radius and length
-  const out = { k: kind, x: num(e.x, -60, 60), z: num(e.z, -60, 60), h: num(e.h, -100, 100) };
+  const out = { k: kind, x: num(e.x, -SPAN, SPAN), z: num(e.z, -SPAN, SPAN), h: num(e.h, -100, 100) };
   if (typeof e.y === 'number') out.y = num(e.y, 0, 4);
   if (typeof e.w === 'string') out.w = str(e.w, 12);
   if (typeof e.r === 'number') out.r = num(e.r, 0, 10);
@@ -53,17 +56,17 @@ function cleanEvent(e) {
 const rows = (v, n) => Array.isArray(v) ? v.slice(0, n) : [];
 function cleanMobs(m) {
   if (!m || typeof m !== 'object') return null;
-  const out = { l: rows(m.l, 90).filter(Array.isArray).map(r => [num(r[0], 0, 1e6), num(r[1], -70, 70), num(r[2], -70, 70), num(r[3], -100, 100), num(r[4], 0, 3), num(r[5], 0, 1e5), num(r[6], 0, 15)]) };
-  if (Array.isArray(m.d)) out.d = rows(m.d, 90).filter(Array.isArray).map(r => [num(r[0], 0, 1e6), str(r[1], 20), num(r[2], -1, 999), num(r[3], -70, 70), num(r[4], -70, 70)]);
+  const out = { l: rows(m.l, 90).filter(Array.isArray).map(r => [num(r[0], 0, 1e6), num(r[1], -SPAN, SPAN), num(r[2], -SPAN, SPAN), num(r[3], -100, 100), num(r[4], 0, 3), num(r[5], 0, 1e5), num(r[6], 0, 15)]) };
+  if (Array.isArray(m.d)) out.d = rows(m.d, 90).filter(Array.isArray).map(r => [num(r[0], 0, 1e6), str(r[1], 20), num(r[2], -1, 999), num(r[3], -SPAN, SPAN), num(r[4], -SPAN, SPAN)]);
   const e = rows(m.e, 24).filter(x => x && typeof x === 'object' && (x.k === 'wind' || x.k === 'die')).map(x => x.k === 'die' ? { k: 'die', i: num(x.i, 0, 1e6) }
-    : { k: 'wind', i: num(x.i, 0, 1e6), m: num(x.m, 0, 20), x: num(x.x, -70, 70), z: num(x.z, -70, 70), h: num(x.h, -100, 100), g: num(x.g, 0, 20), t: rows(x.t, 24).map(v => num(v, -90, 90)) });
+    : { k: 'wind', i: num(x.i, 0, 1e6), m: num(x.m, 0, 20), x: num(x.x, -SPAN, SPAN), z: num(x.z, -SPAN, SPAN), h: num(x.h, -100, 100), g: num(x.g, 0, 20), t: rows(x.t, 24).map(v => num(v, -SPAN, SPAN)) });
   if (e.length) out.e = e;
   return out;
 }
 // what the other players ask of the keeper: a hit that landed, the guardian to wake, residents around a discovery
 function cleanAsk(a) {
   return rows(a, 24).filter(x => x && typeof x === 'object' && ['hit', 'boss', 'spawn'].includes(x.k)).map(x => ({ k: x.k, i: num(x.i, 0, 1e6), d: num(x.d, 0, 600),
-    x: num(x.x, -70, 70), z: num(x.z, -70, 70), p: num(x.p, 0, 20), q: x.q ? 1 : 0, s: num(x.s, 0, 5), w: str(x.w, 20) }));
+    x: num(x.x, -SPAN, SPAN), z: num(x.z, -SPAN, SPAN), p: num(x.p, 0, 20), q: x.q ? 1 : 0, s: num(x.s, 0, 5), w: str(x.w, 20) }));
 }
 
 export function attachCoop3d(server, { path = '/coop3d' } = {}) {

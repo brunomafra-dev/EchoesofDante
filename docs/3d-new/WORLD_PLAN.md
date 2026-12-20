@@ -1,4 +1,4 @@
-# Mundo contínuo (proposta de 11/12/2026; fases 0 e 1 aprovadas, fase 2 feita em 13/12, aguarda avaliação)
+# Mundo contínuo (proposta de 11/12/2026; fases 0, 1 e 2 aprovadas, fase 3 feita em 20/12, aguarda avaliação)
 
 Pedido do usuário: cada região parece "um círculo fechado, como um ringue". Ele quer a sensação de continuidade do World of Warcraft e escolheu **mundo contínuo, sem portais**.
 
@@ -46,10 +46,15 @@ Pedido do usuário: cada região parece "um círculo fechado, como um ringue". E
   - Atlas com as trilhas reais, a barreira e a seta do herói.
   - Feixes dos objetivos das vizinhas carregadas visíveis da trilha.
   - Chegada: o personagem reaparece onde estava no mundo.
+- **Fase 2 aprovada em 20/12** ("aprovado, segue pra fase 3").
+- **Fase 3 feita em 20/12.** Detalhes em [PLAN.md](PLAN.md).
+  - Os jogadores da sala se veem na trilha e na região vizinha carregada, e atravessar não dá pulo.
+  - O dono das criaturas por região continua como era; quem muda de região passa a seguir ou adota as criaturas.
+  - O serviço de salas aceita posições até 400 m do centro (antes 60 m). Online, só depois do deploy manual no Render.
 - **Limites conhecidos:**
   - As criaturas só existem na zona atual: as da vizinha aparecem ao cruzar.
   - A música, o ar e o mapa de ambiente trocam no cruzamento. A música troca com fade de 1,5 s.
-  - Coop sem tratamento de zona.
+  - Coop: as criaturas não seguem ninguém entre regiões; sala mista (com e sem `?mundo`) não é tratada.
   - A borda fora das trilhas ainda é o anel de colinas.
   - A 1ª visita carrega em ~16 s no PC antigo (112 shaders); as seguintes, em 7 a 8 s.
 - **Frente separada pedida pelo usuário:** a música e os efeitos sonoros de hoje estão "muito ruins". Não entrou nesta fase; fica como frente própria de áudio, a combinar.
