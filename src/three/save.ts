@@ -1,9 +1,12 @@
 import {DEFAULT_LOOK,OUTFITS,type Look} from './character';
 import {isPet,type PetId} from './pets';
+import {BIOMES,type BiomeId} from './biomes';
 
 // Saved characters of the new 3D, on this device: a name chosen by the player, the look, the class (from the
 // weapon), the Domador's companion, and their own mission journal (key 'dante3d.missions.<id>').
-export interface HeroSave{id:string;name:string;look:Look;pet:PetId;created:number;played:number}
+// at: where they stood in the continuous world (?mundo): the region and the spot in its coordinates
+export interface HeroSave{id:string;name:string;look:Look;pet:PetId;created:number;played:number;at?:{b:BiomeId;x:number;z:number}}
+const okAt=(a:HeroSave['at'])=>!!a&&a.b in BIOMES&&Number.isFinite(a.x)&&Number.isFinite(a.z);
 interface Roster{list:HeroSave[];current:string|null}
 const KEY='dante3d.heroes';
 export const NAME_MAX=18;
@@ -12,7 +15,7 @@ function fixLook(l:Partial<Look>|null|undefined):Look{const o={...DEFAULT_LOOK,.
 function read<T>(k:string):T|null{try{const s=localStorage.getItem(k);return s?JSON.parse(s) as T:null;}catch{return null;}}
 export function loadRoster():Roster{
  const r=read<Roster>(KEY);
- if(r&&Array.isArray(r.list)){r.list=r.list.filter(h=>h&&h.id&&h.name).map(h=>({...h,look:fixLook(h.look),pet:isPet(h.pet)?h.pet:'symbiont'}));if(!r.list.some(h=>h.id===r.current))r.current=r.list[0]?.id??null;return r;}
+ if(r&&Array.isArray(r.list)){r.list=r.list.filter(h=>h&&h.id&&h.name).map(h=>({...h,look:fixLook(h.look),pet:isPet(h.pet)?h.pet:'symbiont',at:okAt(h.at)?h.at:undefined}));if(!r.list.some(h=>h.id===r.current))r.current=r.list[0]?.id??null;return r;}
  // first run after characters got names: the look and the progress already on this device become one
  // character (the old keys stay untouched)
  const oldLook=read<Partial<Look>>('dante3d.look'),oldJournal=localStorage.getItem?.('dante3d.missions')??null;

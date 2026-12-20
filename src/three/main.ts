@@ -20,6 +20,7 @@ import {gearKey} from './save';
 import type {Armour} from './outfit';
 import {EQUIPMENT,EQUIPMENT_IDS,EQUIPMENT_SLOTS,SLOT_NAMES,RARITY_COLORS,BAG_SIZE,equipmentName,type EquipmentId,type EquipmentSlot} from '../config/equipment';
 import {MATERIAL_NAMES,recipe,salePrice,POTION_PRICE} from '../config/economy';
+import {ATLAS_AT,TRAILS,WORLD_SCALE,WORLD_ZONES,linked} from './worldmap';
 
 // Echoes of Dante — new 3D track, slice S1: character creator + first playable ARPG loop.
 const q=new URLSearchParams(location.search);
@@ -95,7 +96,8 @@ function renewHabitats(){
 }
 // region bosses wake after enough kills in their region
 let biomeKills=0,boss:Creature|null=null,bossBeaten=false;
-function bossDown(c:Creature){bossBeaten=true;boss=null;journal.beat(c.kind);renderBiomes();for(const g of journal.open())if(g.kind==='boss'&&g.boss===c.kind)goalDone(g);sound.music(world.biome);banner(`${c.name} foi derrotado`);$('bossbar').classList.remove('on');}
+function bossDown(c:Creature){bossBeaten=true;boss=null;const shut=BIOME_ORDER.filter(b=>!reachable(b));journal.beat(c.kind);
+  if(MUNDO){lockTrails();const opened=shut.filter(b=>reachable(b));if(opened.length){sfx('portal');setTimeout(()=>toast(`A passagem para ${BIOMES[opened[0]].name} se abriu`),1800);}}renderBiomes();for(const g of journal.open())if(g.kind==='boss'&&g.boss===c.kind)goalDone(g);sound.music(world.biome);banner(`${c.name} foi derrotado`);$('bossbar').classList.remove('on');}
 function banner(text:string){const b=$('banner');b.textContent=text;b.classList.remove('on');void b.offsetWidth;b.classList.add('on');}
 function wakeBoss(x:number,z:number){const B=BIOMES[world.biome];if(!B.boss||boss)return;const a=Math.random()*6.28,arena=world.biome==='domain';
   const c=new Creature(B.boss,arena?0:x+Math.cos(a)*16,arena?0:z+Math.sin(a)*16,world.scene);world.collide(c.pos,c.radius);enemies.push(c);presentBoss(c);}
@@ -618,8 +620,20 @@ function enterAs(h:HeroSave){
   {const act=journal.current();if(act&&act.goals.some(g=>!journal.goals.has(g.id)&&!reachable(g.biome))){journal.active=null;journal.save();}
    const sd=journal.sideCurrent();if(sd&&sd.goals.some(g=>!journal.goals.has(g.id)&&!reachable(g.biome))){journal.side=null;journal.save();}}
   if(!reachable(world.biome))goBiome('camp');
+  // the continuous world: the hero arrives where they stood when they left (a test start on the trail goes first)
+  const at=MUNDO&&q.get('mundo')!=='trilha'&&h.at&&reachable(h.at.b)?h.at:null;
+  if(at&&at.b!==world.biome)goBiome(at.b);
   enter();
+  if(at&&at.b===world.biome&&WORLD_ZONES.includes(at.b)){pos.set(at.x,0,at.z);world.collide(pos,.4);if(pet)pet.g.position.set(pos.x+1.2,0,pos.z+1);}
 }
+// ...kept with the character every few seconds and when the page goes away
+let spotT=0;
+function saveSpot(force=false){
+  if(!MUNDO||mode!=='play'||!heroRec||dead)return;const t=performance.now();if(!force&&t<spotT)return;spotT=t+4000;
+  const a={b:world.biome,x:Math.round(pos.x*10)/10,z:Math.round(pos.z*10)/10},o=heroRec.at;if(o&&o.b===a.b&&o.x===a.x&&o.z===a.z)return;
+  heroRec.at=a;saveRoster(roster);
+}
+addEventListener('pagehide',()=>saveSpot(true));document.addEventListener('visibilitychange',()=>{if(document.hidden)saveSpot(true);});
 $('s-play').onclick=()=>{if(heroRec)enterAs(heroRec);};
 $('s-edit').onclick=()=>{if(heroRec)openCreator('edit');};
 $('s-new').onclick=()=>openCreator('new');
@@ -647,7 +661,10 @@ function reachable(id:BiomeId){if(FREE)return true;const i=BIOME_ORDER.indexOf(i
 // or it is time to report at the camp). Once open it stays open for this visit. ?livre shows them all.
 const portalOpen=new Set<number>();
 function sealPortals(){portalOpen.clear();for(const pt of world.portals){const on=FREE&&reachable(pt.to);if(on)portalOpen.add(pt.dir);world.show(pt.dir,on,true);}
-  if(MUNDO)for(const id of BIOME_ORDER)world.lockTrail(id,!reachable(id));}
+  if(MUNDO)lockTrails();}
+// the continuous world: trails into regions the journey has not opened are barred. After a guardian falls the barrier
+// on the way onward goes out
+function lockTrails(){for(const id of BIOME_ORDER)world.lockTrail(id,!reachable(id));}
 function wantPortals(){
   if(mode!=='play')return;const tg=guideTarget();const dir=tg?.dir;
   if(!dir||portalOpen.has(dir))return;const pt=world.portals.find(p=>p.dir===dir);if(!pt||!reachable(pt.to))return;
@@ -661,7 +678,10 @@ function updatePortals(){
   wantPortals();
   for(const pt of world.portals){if(!world.isOpen(pt.dir))continue;const d=Math.hypot(pos.x-pt.pos.x,pos.z-pt.pos.z);if(d<6)near=pt;
    if(d<1.7&&now()>portalLock&&reachable(pt.to)){goBiome(pt.to,pt.dir);return;}}
-  const h=$('portalhint');if(near){h.textContent=`Portal: ${BIOMES[near.to].name}`;h.classList.remove('sealed');h.classList.add('on');}else h.classList.remove('on');
+  const h=$('portalhint');if(near){h.textContent=`Portal: ${BIOMES[near.to].name}`;h.classList.remove('sealed');h.classList.add('on');return;}
+  // the continuous world: at a closed trail's barrier, what opens it
+  const shut=MUNDO?world.barrierNear(pos):null;
+  if(shut){const t=`Passagem fechada · ${lockReason(shut)}`;if(h.textContent!==t)h.textContent=t;h.classList.add('sealed','on');}else h.classList.remove('on');
 }
 let fading=false;
 function goBiome(id:BiomeId,from:0|1|-1=0){
@@ -778,16 +798,24 @@ function playPrologue(){
 }
 // Atlas: the painted chart of the 2D expedition, with the 3D regions where their 2D areas lie. Open regions are
 // revealed, the closed ones stay under fog; the story mission and the expedition are marked; a tap travels.
-const ATLAS_AT:Record<BiomeId,[number,number]>={camp:[185,600],domain:[420,300],dunes:[930,520],frost:[900,215],caldera:[330,150],springs:[700,345],valley:[560,460]};
+// the continuous world on the Atlas: the trails as they run (closed ones barred) and the hero, where and which way
+function worldMarks(){
+  const o=world.origin!,A=ATLAS_AT.camp,at=(x:number,z:number)=>`${(A[0]+x/WORLD_SCALE).toFixed(1)} ${(A[1]+z/WORLD_SCALE).toFixed(1)}`;
+  let s=TRAILS.map(t=>`<path d="M ${t.pts.map(p=>at(p.x,p.z)).join(' L ')}" class="trail ${reachable(t.a)&&reachable(t.b)?'open':'shut'}"/>`).join('');
+  for(const b of world.barrierState())if(b.want>0)s+=`<g class="bar" transform="translate(${at(b.x+o.x,b.z+o.z)})"><circle r="9"/><path d="M -5 5 L 5 -5"/></g>`;
+  const f=fwd();s+=`<g class="me" transform="translate(${at(pos.x+o.x,pos.z+o.z)}) rotate(${(Math.atan2(f.z,f.x)*180/Math.PI).toFixed(0)})"><circle class="ping" r="12"/><path d="M 22 0 L 8 -8 L 8 8 Z"/><circle r="9"/></g>`;
+  return s;
+}
 function openAtlas(){
   const m=$('modal'),body=$('mbody');m.classList.remove('talking');talking=null;$('mtitle').textContent='Atlas de Dante';
   const open=BIOME_ORDER.filter(b=>reachable(b)),story=journal.open().filter(g=>!g.finding).map(g=>g.biome),side=journal.open().filter(g=>g.finding).map(g=>g.biome);
   const reveal=open.map(b=>`<circle cx="${ATLAS_AT[b][0]}" cy="${ATLAS_AT[b][1]}" r="150" fill="black"/>`).join('');
-  const route=BIOME_ORDER.slice(1).map((b,i)=>{const [x,y]=ATLAS_AT[BIOME_ORDER[i]],[a,c]=ATLAS_AT[b];const known=reachable(b);return`<path d="M ${x} ${y} Q ${(x+a)/2+26} ${(y+c)/2-18} ${a} ${c}" class="${known?'known':'unknown'}"/>`;}).join('');
+  const inWorld=MUNDO&&!!world.origin;
+  const route=BIOME_ORDER.slice(1).map((b,i)=>{if(inWorld&&linked(BIOME_ORDER[i],b))return'';const [x,y]=ATLAS_AT[BIOME_ORDER[i]],[a,c]=ATLAS_AT[b];const known=reachable(b);return`<path d="M ${x} ${y} Q ${(x+a)/2+26} ${(y+c)/2-18} ${a} ${c}" class="${known?'known':'unknown'}"/>`;}).join('');
   const nodes=BIOME_ORDER.map(b=>{const [x,y]=ATLAS_AT[b],here=b===world.biome,ok=reachable(b);
    const marks=(story.includes(b)?'<i class="m-story">◆ Missão</i>':'')+(side.includes(b)?'<i class="m-side">◆ Expedição</i>':'');
    return`<button class="node${here?' here':''}${ok?'':' locked'}" data-b="${b}" style="left:${x/1120*100}%;top:${y/748*100}%" ${here||!ok?'disabled':''}><span class="dot">${here?'◆':ok?'●':'?'}</span><b>${ok?BIOMES[b].name:'Não explorado'}</b>${here?'<small>Você está aqui</small>':ok?`<small>${BIOMES[b].sub}</small>`:`<small>${lockReason(b)}</small>`}${marks}</button>`;}).join('');
-  body.innerHTML=`<div class="atlas"><img src="${import.meta.env.BASE_URL}assets/base/dante-expedition-atlas.webp" alt="" draggable="false"><svg viewBox="0 0 1120 748" aria-hidden="true"><defs><filter id="afog"><feGaussianBlur stdDeviation="24"/></filter><mask id="amask"><rect width="1120" height="748" fill="white"/><g filter="url(#afog)">${reveal}</g></mask></defs><rect width="1120" height="748" fill="#091820" fill-opacity=".7" mask="url(#amask)"/>${route}</svg>${nodes}</div><p class="note">◆ você está aqui · ● região aberta · ? fechada até o guardião anterior cair · toque numa região aberta para viajar até ela</p>`;
+  body.innerHTML=`<div class="atlas"><img src="${import.meta.env.BASE_URL}assets/base/dante-expedition-atlas.webp" alt="" draggable="false"><svg viewBox="0 0 1120 748" aria-hidden="true"><defs><filter id="afog"><feGaussianBlur stdDeviation="24"/></filter><mask id="amask"><rect width="1120" height="748" fill="white"/><g filter="url(#afog)">${reveal}</g></mask></defs><rect width="1120" height="748" fill="#091820" fill-opacity=".7" mask="url(#amask)"/>${route}${inWorld?worldMarks():''}</svg>${nodes}</div><p class="note">${inWorld?'seta dourada: você · trilha dourada: aberta · círculo azul: passagem fechada até o guardião cair · toque numa região aberta para viajar até ela':'◆ você está aqui · ● região aberta · ? fechada até o guardião anterior cair · toque numa região aberta para viajar até ela'}</p>`;
   m.classList.add('on','wide');sfx('ui');
   body.querySelectorAll<HTMLButtonElement>('.node[data-b]').forEach(b=>b.onclick=()=>{const id=b.dataset.b as BiomeId;if(!reachable(id)||id===world.biome)return;closeModal();goBiome(id,BIOME_ORDER.indexOf(id)>BIOME_ORDER.indexOf(world.biome)?1:-1);});
 }
@@ -1139,8 +1167,10 @@ const ECHO=new T.MeshStandardMaterial({color:'#9ff4ff',emissive:'#4fe6ff',emissi
 function refreshMarkers(){
   for(const c of [...markers.children])c.traverse(o=>(o as T.Mesh).geometry?.dispose());markers.clear();
   for(const g of journal.open()){
-   if(g.biome!==world.biome||g.kind==='boss')continue;
-   const m=new T.Group();m.position.set(g.x,0,g.z);
+   // the continuous world: also the goals of the joined regions loaded around, seen from the trail before arriving
+   const off=g.biome===world.biome?{x:0,z:0}:MUNDO?world.zoneOffset(g.biome):null;
+   if(!off||g.kind==='boss')continue;
+   const m=new T.Group();m.position.set(g.x+off.x,0,g.z+off.z);
    const side=!!g.finding;
    m.add(new T.Mesh(new T.CylinderGeometry(.55,.9,12,20,1,true).translate(0,6,0),side?BEAM_SIDE:BEAM));
    const ring=new T.Mesh(new T.RingGeometry(1.7,1.95,48).rotateX(-Math.PI/2),side?RING_SIDE:RING);ring.position.y=.06;ring.name='ring';m.add(ring);
@@ -1423,7 +1453,7 @@ function stagedCreatures(ids:BiomeId[]){
   return [...kinds].map((k,i)=>{const c=new Creature(k,i*4,0,world.scene);c.g.position.y=-400;return c;});
 }
 // a region loading in the background (continuous world): its creatures are prepared before the hero gets there
-world.onZoneLoaded=id=>{const cs=stagedCreatures([id]);void Promise.all(cs.map(c=>world.warm(c.g))).then(()=>{for(const c of cs)c.dispose();});};
+world.onZoneLoaded=id=>{if(mode==='play')refreshMarkers();const cs=stagedCreatures([id]);void Promise.all(cs.map(c=>world.warm(c.g))).then(()=>{for(const c of cs)c.dispose();});};
 // ?acabamento=jogavel: starts at the photo quality, then lowers resolution to 1x, drops the occlusion, then the 4K shadow, then the usual steps
 const TOP_PR=FINISH_PLAY?2:MAX_PR;let finishStep=0,crawl=0;
 if(FINISH_PLAY){pr=2;renderer.setPixelRatio(2);resize();}
@@ -1499,7 +1529,7 @@ function frame(){
   const t=performance.now()/1000,raw=t-last,dt=Math.min(.05,raw);last=t;
   tick(dt);
   if(quality==='high')world.render(camera,time);else renderer.render(world.scene,camera);
-  if(mode==='play'&&(hudT+=raw)>.1){hudT=0;hud();}   // real time: a slow device still sees cooldowns and life at once
+  if(mode==='play'&&(hudT+=raw)>.1){hudT=0;hud();saveSpot();}   // real time: a slow device still sees cooldowns and life at once
   adapt(dt,raw);
   requestAnimationFrame(frame);
 }

@@ -441,7 +441,7 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
     - O Siroco no mundo é o antigo, só para testar a carga. A transição floresta → deserto vem na fase 4.
     - Na 1ª visita a carga ainda leva ~16 s neste PC: são 112 shaders.
     - A troca para a qualidade leve ainda dá um quadro de ~0,5 s (o driver na 1ª vez que desenha).
-  - **Aprovação humana:** pendente.
+  - **Aprovação humana:** aprovada em 13/12 ("segue pro proximo").
 - 13/12, pedido do usuário (enquanto avalia a fase 1): "essas paradas quadradas que ficam voando ... não acho legal" e "de vez em quando uma chuvinha ... o terreno fica molhado, poças e tem animação de pisar em uma poça".
   - **Folhas caindo removidas** em todo lugar onde existiam (estilo pintado e `?mundo`): eram retângulos chapados de 26×16 cm. Custavam pouco (64 folhas), mas o usuário não gostou. O pólen e os esporos redondos continuam. Isso muda o ar aprovado em 08/12 nas Profundezas e no acampamento pintados, a pedido.
   - **Chuva, só no mundo contínuo** (`?mundo`):
@@ -462,4 +462,17 @@ Cada fatia: QA técnico e aprovação humana informados separadamente; link em `
     - Árvores, pedras e personagens não ficam molhados; só o chão.
     - As criaturas não respingam.
     - Fora do `?mundo` não chove.
+  - **Aprovação humana:** aprovada em 13/12: "aprovadissimo ficou mto bom". Pediu que a chuva não seja fixa: varia por região, e uma ou mais podem chover sempre (feito na fase 2).
+- 13/12, **clima por região e fase 2 do mundo contínuo** ("chuvas devem ser variaveis ou um dos ambientes ou mais de um podem estar sempre chovendo ... segue pro proximo").
+  - **Clima por região** (`CLIMATE` em `world.ts`): parcela do tempo com chuva, força e duração de cada pancada.
+    - Acampamento 30% do tempo. Profundezas sempre, oscilando entre garoa e toró. Siroco, Fratura e Caldeira nunca. Nascentes 60% e Vale 30%, para quando entrarem.
+    - Cada região tem o próprio tempo (chuva, chão molhado, poças). O que o herói vê é a mistura pela distância às regiões, a mesma do chão, então a chuva chega ao longo da trilha.
+    - O chão calcula molhado, poças e anéis por vértice, a partir das regiões carregadas (`uZW`). `puddleAt` faz a mesma conta.
+  - **Passagem fechada:** a trilha para uma região fechada tem uma barreira de energia da expedição, com dois postes, onde a trilha sai da região aberta (logo depois da linha que segura o herói).
+    - Perto dela aparece "Passagem fechada · derrote …".
+    - Quando o chefe cai (`bossDown`), a cortina pisca e apaga, os postes descem para dentro do chão e aparece "A passagem para … se abriu".
+  - **Atlas no mundo:** as trilhas de verdade (aberta dourada, fechada tracejada), a barreira e uma seta com a posição e a direção do herói.
+  - **Missões e expedições por zona:** os feixes dos objetivos das regiões vizinhas carregadas aparecem antes de chegar (`refreshMarkers` com `world.zoneOffset`). A seta-guia segue a trilha até a região do objetivo, como antes.
+  - **Chegada:** o personagem guarda `at` (região e ponto) no `?mundo`, a cada 4 s e ao sair da página. Ao jogar de novo, ele aparece lá. `?mundo=trilha` continua começando na trilha.
+  - **QA técnico:** `world-passage.mjs` sem falhas (barreira, aviso, herói segurado, Atlas, Warden cai e a barreira apaga, chegada salva e restaurada); `world-climate.mjs` sem falhas (agenda por região, chuva chegando pela trilha 0,04 → 0,5 → 0,95). Regressões `world-rain`, `world-walk`, `world-stream` (pior quadro 244 ms), `portal-flow`, `hud-click` e `touch-hold` passam; jogo padrão e `?estilo=pintado` sem erros e com o Atlas antigo; `tsc` e build sem erros. Fps da barreira não medido à parte.
   - **Aprovação humana:** pendente.

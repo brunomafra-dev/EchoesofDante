@@ -317,3 +317,11 @@ body.editing #ui,body.editing #creator,body.editing #select,body.editing #optbtn
 #editor .add{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px;padding-top:8px;border-top:1px solid rgba(240,210,150,.18)}
 #editor .add span{width:100%;opacity:.8;font-size:12px}#editor .add button{padding:5px 8px;font-size:12px}
 #editor .help{opacity:.7;font-size:11.5px;margin:10px 0 0}#editor .msg{color:#9fe0a8;margin:8px 0 0}
+/* continuous world on the Atlas: real trails, closed passages, the hero */
+.atlas svg path.trail{stroke-width:5;stroke-linejoin:round}
+.atlas svg path.trail.open{stroke:#e8b860;stroke-dasharray:none;opacity:.8}
+.atlas svg path.trail.shut{stroke:#c8d0d0;stroke-dasharray:3 9;opacity:.4}
+.atlas svg .bar circle{fill:#0c1418dd;stroke:#6fd8ff;stroke-width:3}.atlas svg .bar path{stroke:#6fd8ff;stroke-width:3}
+.atlas svg .me circle{fill:#ffd27a;stroke:#1a1208;stroke-width:3}.atlas svg .me path{fill:#ffd27a;stroke:#1a1208;stroke-width:2.5}
+.atlas svg .me .ping{fill:none;stroke:#ffd27a;stroke-width:2;transform-origin:0 0;animation:aping 1.8s ease-out infinite}
+@keyframes aping{from{transform:scale(1);opacity:.9}to{transform:scale(3.2);opacity:0}}

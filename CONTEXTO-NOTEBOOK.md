@@ -1,6 +1,6 @@
 # Contexto para continuar em outro computador
 
-Atualizado em 13/12/2026 (mundo contínuo: fase 1 e chuva entregues, aguardando avaliação; Siroco pintado reprovado). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
+Atualizado em 20/12/2026 (mundo contínuo: fase 1 e chuva aprovadas; clima por região e fase 2 publicados em 20/12, aguardando avaliação). Este arquivo é reescrito a cada entrega (skill `contexto-notebook`); o histórico completo fica em `docs/3d-new/PLAN.md`.
 
 ## Projeto
 - Echoes of Dante: ARPG. A Terra esgotou os recursos e uma expedição coloniza o planeta Dante, escolhido por ser parecido com a Terra.
@@ -33,15 +33,16 @@ Atualizado em 13/12/2026 (mundo contínuo: fase 1 e chuva entregues, aguardando 
 ## Próximo passo combinado: mundo contínuo (`docs/3d-new/WORLD_PLAN.md`)
 - **Pedido de 11/12:** o mundo parecia um "ringue"; o usuário quer a continuidade do WoW ("um WOW adaptado ao nosso mundo"), **sem portais**, seguindo o Atlas atual.
 - **Fase 0 (11/12):** "a sensação de ringue foi embora", mas lento no PC antigo (Celeron N5105, Intel UHD, D3D11, a própria máquina do agente). O desempenho foi corrigido; `?mundo` roda a ~30 fps ali.
-- **Fase 1 entregue em 12/12, aguarda avaliação** ("segue pro proximo passo").
-  - Zonas sob demanda: a do herói e as vizinhas. Uma nova é montada em segundo plano, um passo por quadro (`regionSteps`/`campSteps`), e uma que deixa de ser vizinha sai em 20 s.
-  - Chão em blocos de 60 m (`buildChunk`).
-  - As travadas de 6 s e 13 s viraram ≤ 0,5 s.
-  - Links: `3d.html?mundo=trilha` e, para ver carregar e descarregar, `&zonas=camp,domain,dunes` (Siroco antigo).
-- **Chuva entregue em 13/12, aguarda avaliação.** Pedido: "uma chuvinha ... terreno molhado, poças, animação de pisar em poça".
-  - Só no `?mundo`: chove de vez em quando, menos no Siroco; o chão molha; as poças aparecem e secam; pisar numa poça respinga (`World.puddleAt` = mesma conta do shader). `?chuva` começa chovendo.
-  - As folhas quadradas caindo foram removidas de tudo: o usuário não gostou.
-  - Próximo: esperar a avaliação da fase 1 e da chuva; depois a fase 2 (passagens fechadas, Atlas e seta-guia, missões por zona).
+- **Fase 1 e chuva aprovadas em 13/12** ("aprovadissimo ficou mto bom"). Zonas sob demanda, chão em blocos de 60 m, sem travadas longas; chuva com chão molhado, poças e respingo (`?chuva` começa chovendo).
+- **Clima por região (13/12):** a chuva não é fixa. `CLIMATE` em `world.ts`: acampamento às vezes, Profundezas sempre (garoa a toró), Siroco, Fratura e Caldeira nunca. A chuva chega ao longo da trilha.
+- **Fase 2 feita em 13/12, QA e publicação em 20/12, aguarda avaliação:**
+  - barreira de energia na trilha para região fechada, com aviso, que apaga quando o chefe cai;
+  - Atlas com as trilhas reais e a seta do herói;
+  - feixes dos objetivos das vizinhas vistos da trilha;
+  - chegada: o personagem guarda `at` e reaparece onde estava.
+  - Links: `3d.html?mundo` e, para ver a barreira, `&zonas=camp,domain,dunes` (Siroco antigo).
+- **Depois:** fase 3 (coop por zona), fase 4 (outras regiões, Siroco refeito), fase 5 (celular). Esperar a avaliação antes.
+- **A olhar:** com a câmera baixa, perto da saída norte das Profundezas, aparecem faixas laranjas chapadas no chão em X. Já existiam antes da fase 2; origem não achada.
 - **Frente pedida, sem data:** música e efeitos sonoros de hoje estão "muito ruins" para o usuário. Não mexido ainda.
 - **Gosto do usuário:** nada de folhas ou partículas chapadas e quadradas voando (13/12).
 - **Gosto do usuário (11/12):** gostou do acampamento e das Profundezas pintados e das regiões no visual atual, menos a Caldeira. Achou o Siroco pintado "desenhado, infantil" (contorno preto, cores fortes): parado atrás de `?estilo=pintado`, a refazer mais sóbrio na fase 4.
@@ -74,7 +75,7 @@ Atualizado em 13/12/2026 (mundo contínuo: fase 1 e chuva entregues, aguardando 
 - Desempenho real: `real-fps.mjs [base] [w] [h] [modos]` mede fps de verdade (janela visível, D3D11); `world-diag.mjs` desliga partes uma a uma. O `perf()` só mede a CPU: não confie nele para a placa de vídeo.
 - Mundo contínuo: `world-walk.mjs [base] [gpu] [celular=1]` atravessa andando e volta; `world-stream.mjs` (3 zonas, tempo real) confere carga e descarga e o pior quadro; `world-stream-prof.mjs` perfila isso; `world-portal`, `world-lock`, `world-cost`. Antes e depois: rode o mesmo script com o site no ar como base (versão anterior). Ruído de shader em coordenadas grandes: use a tabela de ruído (`noiseTex`).
 - Travadas: `real-cross.mjs` anda a trilha em tempo real; `real-load.mjs` mede a carga com o cache do Chrome mantido (rode 2 vezes); `real-first-prof.mjs` e `real-start-prof.mjs` mostram quem compila shader ("quem compila"). O 1º quadro pode esconder segundos de compilação: os testes que esperam a tela de carga sumir não o veem.
-- Chuva: `world-rain.mjs [base] [gpu]` (poças e respingo) e `real-rain.mjs` (fps com e sem chuva). Não meça fps com `acabamento=jogavel`, porque ele muda a qualidade no meio da medida. Ler o canvas WebGL fora do quadro devolve preto: leia dentro de um `requestAnimationFrame`.
+- Chuva: `world-rain.mjs [base] [gpu]` (poças e respingo), `world-climate.mjs` (clima por região) e `real-rain.mjs` (fps com e sem chuva). Fase 2: `world-passage.mjs` (barreira, Atlas, chefe, chegada); `look-barrier.mjs` fotografa a barreira. Para o chefe cair num teste: `e.hit(1e6,e.pos)` (`hp=0` não mata). Não meça fps com `acabamento=jogavel`, porque ele muda a qualidade no meio da medida. Ler o canvas WebGL fora do quadro devolve preto: leia dentro de um `requestAnimationFrame`.
 - Shaders: compile sempre para o alvo em que o quadro é desenhado (`world.compileNow`/`world.warm`). A cadeia de pós-processamento usa outra variante que a tela, e compilar a variante errada não adianta nada.
-- Regressões: `portal-flow`, `hud-click`, `touch-hold`, `warrior-q`, `roles`, `beast`, `sprint-coop-mobs*`, `relay-mobs`, `sprint-gear-5211`.
+- Regressões (`portal-flow` recebe a pasta de saída antes da base; sem ela grava em `undefined/`): `portal-flow`, `hud-click`, `touch-hold`, `warrior-q`, `roles`, `beast`, `sprint-coop-mobs*`, `relay-mobs`, `sprint-gear-5211`.
 - Deploy no Vercel: `api.github.com/repos/brunomafra-dev/EchoesofDante/commits/<sha>/status`.

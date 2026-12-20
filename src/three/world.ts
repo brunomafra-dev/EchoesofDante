@@ -13,7 +13,7 @@ import {ink,type SpeciesId} from './creatures';
 import {buildShuttle,buildShelter,buildProps,CAMP,shelterPoint,shuttlePoint,type Service} from './camp';
 import {LAYOUT,DOMAIN,propCollider,type Mound,type Prop} from './layout';
 import {columnCactus,barrelCactus,pearCactus,ribcage} from './desert';
-import {WORLD_ZONES,TRAILS,zoneAt,walkDist,walkBack,rimAt,trailNear,type Trail} from './worldmap';
+import {WORLD_ZONES,TRAILS,zoneAt,walkDist,walkBack,rimAt,trailNear,type Trail,type P} from './worldmap';
 
 // Regions of Dante: scanned ground and nature (Poly Haven, CC0), procedural alien flora,
 // lava, water, ice and dunes, ambient particles, plus the dark ARPG post-processing.
@@ -161,6 +161,25 @@ function vnCPU(x:number,y:number){noiseTex();const v=noiseV!,ix=Math.floor(x),iy
 function fbmCPU(x:number,y:number){let a=.5,s=0;for(let i=0;i<4;i++){s+=a*vnCPU(x,y);x=x*2.03+1.7;y=y*2.03+9.2;a*=.5;}return s;}
 const sstep=(a:number,b:number,x:number)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t);};
 const RAIN_NOW=typeof location!=='undefined'&&new URLSearchParams(location.search).has('chuva');
+// each region's weather: p is the share of the time it rains (0 never, 1 always), lo..hi how hard, len how long a
+// shower lasts (in s). Where it always rains (p 1) it goes from a drizzle to a downpour and back.
+const CLIMATE:Record<BiomeId,{p:number;lo:number;hi:number;len:[number,number]}>={
+ camp:{p:.3,lo:.45,hi:.9,len:[70,150]},
+ domain:{p:1,lo:.25,hi:1,len:[40,100]},
+ springs:{p:.6,lo:.35,hi:.8,len:[90,200]},
+ valley:{p:.3,lo:.4,hi:.9,len:[60,140]},
+ frost:{p:0,lo:0,hi:0,len:[0,0]},caldera:{p:0,lo:0,hi:0,len:[0,0]},dunes:{p:0,lo:0,hi:0,len:[0,0]}};
+interface Wx{rain:number;want:number;wet:number;pool:number;next:number}
+const rnd=(a:number,b:number)=>a+Math.random()*(b-a);
+const showerLen=(id:BiomeId)=>rnd(...CLIMATE[id].len);
+const dryLen=(id:BiomeId)=>{const c=CLIMATE[id];return (c.len[0]+c.len[1])/2*(1-c.p)/c.p*rnd(.6,1.4);};
+// how it is when the world starts: raining or not by the region's share (?chuva: raining hard wherever it can rain)
+function startWx(id:BiomeId):Wx{
+ const c=CLIMATE[id];if(c.p<=0)return{rain:0,want:0,wet:0,pool:0,next:1e9};
+ if(RAIN_NOW)return{rain:1,want:1,wet:1,pool:1,next:200};
+ const on=Math.random()<c.p,r=on?rnd(c.lo,c.hi):0,soaked=c.p>=1?1:on?.4:0;
+ return{rain:r,want:r,wet:soaked,pool:soaked*(c.p>=1?1:.5),next:on?showerLen(id):dryLen(id)};
+}
 const INK='#2b241c';   // outline of the painted camp's structures: a warm dark brown, softer than the creatures' black
 // phones draw at 1x on dense screens: a thin outline broke into dots there
 const INK_W=PHONE&&!FINISH?.005:.0032;
@@ -357,7 +376,7 @@ export class World{
   // during play the new region waits off stage until its shaders are ready (it lies a trail away, out of sight)
   if(this.origin){void this.warm(z.group).then(()=>{if(!z.group.userData.dropped)this.scene.add(z.group);});this.onZoneLoaded?.(id);}else this.scene.add(z.group);
   // the trails whose two ends are both loaded now
-  TRAILS.forEach((t,i)=>{if(!this.trails.has(t)&&zs.has(t.a)&&zs.has(t.b)){const g=new T.Group();this.scene.add(g);this.trails.set(t,g);this.trailFlora(t,i,g);}});
+  TRAILS.forEach((t,i)=>{if(!this.trails.has(t)&&zs.has(t.a)&&zs.has(t.b)){const g=new T.Group();this.scene.add(g);this.trails.set(t,g);this.trailFlora(t,i,g);}});this.syncBarriers();
   this.zonesChanged();
   if(this.origin){if(!this.wantZones(this.biome).has(id))this.unwanted.set(id,0);this.syncChunks(false);}
  }
@@ -365,17 +384,18 @@ export class World{
   const zs=this.zones!,z=zs.get(id);if(!z)return;
   z.group.userData.dropped=true;this.clearGroup(z.group);this.scene.remove(z.group);zs.delete(id);
   this.glows=this.glows.filter(g=>{let o:T.Object3D|null=g.m;while(o&&o!==z.group)o=o.parent;return !o;});
-  for(const [t,g] of this.trails)if(t.a===id||t.b===id){g.userData.dropped=true;this.clearGroup(g);this.scene.remove(g);this.trails.delete(t);}
+  for(const [t,g] of this.trails)if(t.a===id||t.b===id){g.userData.dropped=true;this.clearGroup(g);this.scene.remove(g);this.trails.delete(t);this.barriers.delete(t);}
   this.zonesChanged();
  }
  // the ground shader's regions and the merged lists follow what is loaded
  private zonesChanged(){
-  this.setZones([...this.zones!.keys()].slice(0,4).map(id=>{const c=zoneAt(id);return{x:c.x,z:c.z,f:id==='domain'?1:0,d:id==='dunes'?1:0};}));
+  this.wxList=[...this.zones!.keys()].slice(0,4);
+  this.setZones(this.wxList.map(id=>{const c=zoneAt(id);return{x:c.x,z:c.z,f:id==='domain'?1:0,d:id==='dunes'?1:0};}));
   if(this.origin)this.link();
  }
  private dropWorld(){
   for(const z of this.zones!.values()){z.group.userData.dropped=true;this.clearGroup(z.group);this.scene.remove(z.group);}
-  for(const g of this.trails.values()){g.userData.dropped=true;this.clearGroup(g);this.scene.remove(g);}this.trails.clear();
+  for(const g of this.trails.values()){g.userData.dropped=true;this.clearGroup(g);this.scene.remove(g);}this.trails.clear();this.barriers.clear();
   for(const k of [...this.chunks.keys()])this.dropChunk(k);this.scene.remove(this.groundG);this.groundMesh.visible=true;this.chunkQ=[];this.zoneQ=[];this.unwanted.clear();this.building=null;
   this.clearGroup(this.fx);this.zones=null;this.worldOn=false;this.origin=null;this.hOff={x:0,z:0};this.group=this.home;
   this.colliders=[];this.flameSpots=[];this.portals=[];this.portalLook=new Map();this.habitats=[];this.hillocks=[];
@@ -420,18 +440,38 @@ export class World{
  streamState(){return{zones:[...(this.zones?.keys()??[])],trails:this.trails.size,chunks:this.chunks.size,queued:this.chunkQ.length+this.zoneQ.length+(this.building?1:0),leaving:[...this.unwanted.keys()]};}
  settle(){if(!this.zones)return;for(const id of [...this.unwanted.keys()]){this.unwanted.delete(id);this.dropZone(id);}if(this.building)while(!this.buildStep()){/* finish it */}while(this.zoneQ.length)this.loadZone(this.zoneQ.shift()!,true);this.syncChunks(true);}
  // ---------- weather (continuous world) ----------
- // Now and then a shower (none over the Siroco): the sky closes, the ground darkens and shines as it soaks, puddles
- // gather in the hollows of the trodden earth and the flat grass, with rings where the drops fall in; afterwards it all
- // dries slowly, the puddles last. ?chuva starts in the rain with the puddles full.
- private wx=RAIN_NOW?{rain:1,want:1,wet:1,pool:1,next:200}:{rain:0,want:0,wet:0,pool:0,next:150+Math.random()*150};
+ // Each region has its own weather (CLIMATE): showers now and then in one, rain that never stops in another, never a
+ // drop over the Siroco. Under rain the sky closes, the ground darkens and shines as it soaks, puddles gather in the
+ // hollows of the trodden earth and the flat grass, with rings where the drops fall in; afterwards it all dries slowly,
+ // the puddles last. What the hero sees is the regions' weather blended by how near each is, so walking a trail from
+ // a dry region into a wet one the rain comes on along the way. ?chuva starts in the rain with the puddles full.
+ private wz=new Map<BiomeId,Wx>(WORLD_ZONES.map(id=>[id,startWx(id)]));
+ private wxHere={rain:0,wet:0,pool:0};private wxList:BiomeId[]=[];
+ /** the weather at the world point (x, z), from the regions in list */
+ private wxAt(x:number,z:number,list:BiomeId[]){
+  let s=0,r=0,we=0,po=0;
+  for(const id of list){const c=zoneAt(id),v=this.wz.get(id);if(!v)continue;const w=1/(1+(Math.hypot(x-c.x,z-c.z)/60)**4);s+=w;r+=w*v.rain;we+=w*v.wet;po+=w*v.pool;}
+  return s>0?{rain:r/s,wet:we/s,pool:po/s}:{rain:0,wet:0,pool:0};
+ }
  private rainFx:T.LineSegments|null=null;private rainU={uT:{value:0},uFocus:{value:new T.Vector3()},uRain:{value:0}};
  private weather(dt:number,focus:T.Vector3){
-  const w=this.wx;w.next-=dt;
-  if(w.next<=0){if(w.want>0){w.want=0;w.next=150+Math.random()*180;}else{w.want=.6+Math.random()*.4;w.next=70+Math.random()*80;}}
-  const want=this.biome==='dunes'?0:w.want;w.rain+=Math.sign(want-w.rain)*Math.min(Math.abs(want-w.rain),dt/8);
-  if(w.rain>.05){w.wet=Math.min(1,w.wet+dt*.045*w.rain);w.pool=Math.min(1,w.pool+dt*.016*w.rain);}
-  else{w.wet=Math.max(0,w.wet-dt*.006);w.pool=Math.max(0,w.pool-dt*.004);}
-  const g=this.groundU;g.uWet.value=w.wet;g.uPool.value=w.pool;g.uRainK.value=w.rain;g.uGT.value=(g.uGT.value+dt)%1000;
+  for(const [id,w] of this.wz){
+   const c=CLIMATE[id];w.next-=dt;
+   if(w.next<=0){
+    if(c.p<=0){w.want=0;w.next=1e9;}
+    else if(c.p>=1||w.want<=0){w.want=rnd(c.lo,c.hi);w.next=showerLen(id);}   // a shower, or how hard the rain falls now
+    else{w.want=0;w.next=dryLen(id);}
+   }
+   w.rain+=Math.sign(w.want-w.rain)*Math.min(Math.abs(w.want-w.rain),dt/8);
+   if(w.rain>.05){w.wet=Math.min(1,w.wet+dt*.045*w.rain);w.pool=Math.min(1,w.pool+dt*.016*w.rain);}
+   else{w.wet=Math.max(0,w.wet-dt*.006);w.pool=Math.max(0,w.pool-dt*.004);}
+  }
+  const o=this.origin!,h=this.wxHere=this.wxAt(focus.x+o.x,focus.z+o.z,WORLD_ZONES);
+  // the ground works out its own wetness per vertex from the loaded regions' (uWet only skips it all when none is wet)
+  const g=this.groundU;let top=0;
+  this.wxList.forEach((id,i)=>{const v=this.wz.get(id)!;g.uZW.value[i].set(v.wet,v.pool,v.rain,0);top=Math.max(top,v.wet);});
+  g.uWet.value=top;g.uGT.value=(g.uGT.value+dt)%1000;
+  const w=h;
   if(w.rain>.01){if(!this.rainFx)this.makeRain();this.rainFx!.visible=true;this.rainU.uRain.value=w.rain;this.rainU.uFocus.value.copy(focus);this.rainU.uT.value=(this.rainU.uT.value+dt)%1000;}
   else if(this.rainFx)this.rainFx.visible=false;
  }
@@ -460,8 +500,8 @@ void main(){vec3 s=position;float r=fract(s.x*12.9898+s.z*78.233+s.y*3.7);
  /** how deep in a puddle (0..1) the point (x, z) of the coordinates in use is: the ground shader's puddles, worked out
   * the same way, so a foot splashes where a puddle shows */
  puddleAt(x:number,z:number){
-  const w=this.wx;if(!this.origin||w.wet<=0||w.pool<=0)return 0;
-  const wx=x+this.origin.x,wz=z+this.origin.z;if(rimAt(wx,wz)>.02)return 0;
+  if(!this.origin||this.groundU.uWet.value<=0)return 0;
+  const wx=x+this.origin.x,wz=z+this.origin.z,w=this.wxAt(wx,wz,this.wxList);if(w.wet<=0||w.pool<=0||rimAt(wx,wz)>.02)return 0;
   const c=this.chunks.get(Math.floor(wx/CHUNK)+','+Math.floor(wz/CHUNK));let dirtA=0;
   if(c){const cv=c.tex.image as HTMLCanvasElement,N=cv.width,u=c.box,X=Math.floor((wx-u.x)/u.z*N),Y=Math.floor((wz-u.y)/u.z*N);
    const m=c.cx.getImageData(Math.min(N-1,Math.max(0,X)),Math.min(N-1,Math.max(0,Y)),1,1).data[0]/255;
@@ -469,9 +509,15 @@ void main(){vec3 s=position;float r=fract(s.x*12.9898+s.z*78.233+s.y*3.7);
   const pf=vnCPU(wx*.13+31,wz*.13+7)*.65+vnCPU(wx*.41+3,wz*.41+17)*.35,lim=.86+(.68-.86)*dirtA,th=1.02+(lim-1.02)*w.pool;
   return sstep(th,th+.03,pf);
  }
- /** tests: the weather now, and setting it (hold: no change on its own for 10 minutes) */
- weatherState(){return{...this.wx};}
- setWeather(v:{rain?:number;wet?:number;pool?:number;hold?:boolean}){const w=this.wx;if(v.rain!==undefined){w.rain=w.want=v.rain;}if(v.wet!==undefined)w.wet=v.wet;if(v.pool!==undefined)w.pool=v.pool;if(v.hold)w.next=600;}
+ /** tests: the weather where the hero is and in each region, and setting it (in every region, or in zone; hold: no
+  * change on its own for 10 minutes) */
+ weatherState(){return{...this.wxHere,zones:Object.fromEntries([...this.wz].map(([id,v])=>[id,{...v}]))};}
+ setWeather(v:{rain?:number;wet?:number;pool?:number;hold?:boolean;next?:number;zone?:BiomeId}){
+  for(const [id,w] of this.wz){if(v.zone&&id!==v.zone)continue;
+   if(v.rain!==undefined){w.rain=w.want=v.rain;}if(v.wet!==undefined)w.wet=v.wet;if(v.pool!==undefined)w.pool=v.pool;if(v.hold)w.next=600;if(v.next!==undefined)w.next=v.next;}
+ }
+ /** tests: each region's climate */
+ climate(){return CLIMATE;}
  // ---------- the ground in blocks ----------
  private chunkKeys(){
   const out=new Set<string>(),add=(x0:number,x1:number,z0:number,z1:number)=>{for(let i=Math.floor(x0/CHUNK);i<=Math.floor(x1/CHUNK);i++)for(let j=Math.floor(z0/CHUNK);j<=Math.floor(z1/CHUNK);j++)out.add(i+','+j);};
@@ -515,8 +561,62 @@ void main(){vec3 s=position;float r=fract(s.x*12.9898+s.z*78.233+s.y*3.7);
   for(const id of WORLD_ZONES){const c=zoneAt(id),w=1/(1+(Math.hypot(wx-c.x,wz-c.z)/60)**4);if(id===this.biome)cw=w;else if(w>bw){bw=w;other=id;}}
   return{other,k:other?bw/(bw+cw):0};
  }
+ /** where a loaded joined region's centre lies in the coordinates in use, or null */
+ zoneOffset(id:BiomeId){if(!this.zones?.has(id)||!this.origin)return null;const c=zoneAt(id);return{x:c.x-this.origin.x,z:c.z-this.origin.z};}
  /** a trail to a neighbouring region is closed (the journey has not opened that region yet) */
- lockTrail(id:BiomeId,on:boolean){if(on)this.locked.add(id);else this.locked.delete(id);}
+ lockTrail(id:BiomeId,on:boolean){if(on)this.locked.add(id);else this.locked.delete(id);this.syncBarriers();}
+ // A closed trail is barred where it leaves the open region: a curtain of the expedition's energy between two pylons.
+ // It stands just past the line the hero is held at; when the journey opens the region beyond it flickers and goes out.
+ private barriers=new Map<Trail,{g:T.Group;to:BiomeId;at:P;shown:number;want:number;u:{uT:{value:number};uK:{value:number}}}>();
+ private syncBarriers(){
+  for(const [t,g] of this.trails){
+   const shut=this.locked.has(t.a)||this.locked.has(t.b),b=this.barriers.get(t);
+   if(shut&&!b)this.buildBarrier(t,g);else if(b)b.want=shut?1:0;
+  }
+ }
+ private buildBarrier(t:Trail,grp:T.Group){
+  const fromA=!this.locked.has(t.a),near=fromA?t.a:t.b,to=fromA?t.b:t.a,c=zoneAt(near),pts=fromA?t.pts:[...t.pts].reverse();
+  let i=1;while(i<pts.length-2&&Math.hypot(pts[i].x-c.x,pts[i].z-c.z)<ARENA+.8)i++;
+  const p=pts[i],dx=pts[i+1].x-pts[i-1].x,dz=pts[i+1].z-pts[i-1].z,L=Math.hypot(dx,dz)||1,W=t.half*2+1.6,H=3.4;
+  const g=new T.Group();g.position.set(p.x,0,p.z);g.rotation.y=Math.atan2(dx/L,dz/L);   // the curtain's plane across the trail
+  const u={uT:{value:0},uK:{value:1}};
+  const veil=new T.Mesh(new T.PlaneGeometry(W,H),new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+   vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   fragmentShader:`uniform float uT,uK;varying vec2 vU;
+void main(){vec2 q=vec2(vU.x*${W.toFixed(2)},vU.y*${H.toFixed(2)});
+ vec2 c=abs(fract(q/.45)-.5);float grid=smoothstep(.44,.5,max(c.x,c.y));
+ float rise=fract(vU.y*1.6-uT*.4),band=smoothstep(0.,.04,rise)*smoothstep(.22,.04,rise);
+ float scan=.5+.5*sin(q.y*38.-uT*6.);
+ float side=smoothstep(0.,.03,vU.x)*smoothstep(1.,.97,vU.x),top=1.-smoothstep(.55,1.,vU.y),foot=smoothstep(.18,0.,vU.y);
+ float a=(.07+grid*.2+band*.22+scan*.04)*top*side+foot*.35*side;
+ float fl=uK<1.?step(.35,fract(sin(floor(uT*24.)*91.7)*437.5))*uK:1.;
+ gl_FragColor=vec4(vec3(.3,.78,1.)*a*fl,1.);}`}));
+  veil.position.y=H/2;veil.renderOrder=4;veil.frustumCulled=false;g.add(veil);
+  const metal=new T.MeshStandardMaterial({color:'#3b4248',metalness:.6,roughness:.45}),glow=new T.MeshBasicMaterial({color:'#86e4ff'});
+  for(const sd of [-1,1]){const x=sd*(W/2+.15);
+   const base=new T.Mesh(new T.BoxGeometry(.7,.3,.7),metal);base.position.set(x,.15,0);
+   const post=new T.Mesh(new T.CylinderGeometry(.16,.22,3.7,8),metal);post.position.set(x,1.85+.15,0);
+   g.add(base,post);base.castShadow=post.castShadow=true;
+   for(const y of [1.1,2.3,3.55]){const r=new T.Mesh(new T.CylinderGeometry(.2,.2,.08,8),glow);r.position.set(x,y,0);g.add(r);}
+  }
+  const line=new T.Mesh(new T.PlaneGeometry(W,.12),glow);line.rotation.x=-Math.PI/2;line.position.y=.02;g.add(line);
+  g.userData.mats=[veil.material,metal,glow];grp.add(g);
+  this.barriers.set(t,{g,to,at:{x:p.x,z:p.z},shown:1,want:1,u});
+ }
+ /** the region beyond a closed trail whose barrier stands within r of p (coordinates in use), for the message */
+ barrierNear(p:T.Vector3,r=8):BiomeId|null{
+  if(!this.origin)return null;for(const b of this.barriers.values())if(b.want>0&&Math.hypot(p.x+this.origin.x-b.at.x,p.z+this.origin.z-b.at.z)<r)return b.to;return null;
+ }
+ /** tests: where the barriers stand (coordinates in use) and how lit they are */
+ barrierState(){const o=this.origin??{x:0,z:0};return[...this.barriers.values()].map(b=>({to:b.to,x:b.at.x-o.x,z:b.at.z-o.z,shown:b.shown,want:b.want}));}
+ private stepBarriers(dt:number){
+  for(const [t,b] of this.barriers){b.u.uT.value=(b.u.uT.value+dt)%1000;
+   // opening: the curtain flickers out, then the pylons sink into the ground
+   const goal=b.want>0?1:-1;
+   if(b.shown!==goal){b.shown=goal>0?Math.min(1,b.shown+dt/.6):Math.max(-1,b.shown-dt/1.6);b.u.uK.value=Math.max(0,b.shown);
+    const sink=Math.max(0,-b.shown);for(const m of b.g.children){m.userData.y??=m.position.y;m.position.y=m.userData.y-sink*sink*4.2;}
+    if(b.shown<=-1){b.g.parent?.remove(b.g);for(const m of b.g.userData.mats as T.Material[])m.dispose();b.g.traverse(o=>(o as T.Mesh).geometry?.dispose());this.barriers.delete(t);}}}
+ }
  /** where to walk to follow the trail toward a joined region: a point a little ahead along it, or null */
  trailGuide(to:BiomeId,p:T.Vector3){
   if(!this.zones||!this.origin)return null;const t=TRAILS.find(x=>(x.a===this.biome&&x.b===to)||(x.b===this.biome&&x.a===to));if(!t)return null;
@@ -893,7 +993,7 @@ void main(){float edge=pow(abs(dot(normalize(vN),normalize(vV))),2.5);
  // the regions under the ground (up to 4, world coordinates): centre, then 1 for a mossy forest floor with patches of
  // fallen leaves (Profundezas) or for desert; blended by distance on the way between them. uOrigin: where the
  // coordinates in use lie in the world; uMaskBox: the square the mask covers (x, z, side)
- private groundU={uWet:{value:0},uPool:{value:0},uRainK:{value:0},uGT:{value:0},uZ:{value:[0,1,2,3].map(()=>new T.Vector4())},uZN:{value:1},uOrigin:{value:new T.Vector2()},uMaskBox:{value:new T.Vector3(-150,-150,300)}};
+ private groundU={uWet:{value:0},uZW:{value:[0,1,2,3].map(()=>new T.Vector4())},uGT:{value:0},uZ:{value:[0,1,2,3].map(()=>new T.Vector4())},uZN:{value:1},uOrigin:{value:new T.Vector2()},uMaskBox:{value:new T.Vector3(-150,-150,300)}};
  // trodden earth follows the layout: redrawn whenever the camp is rebuilt (the editor moves the fire, tents and pen)
  private drawMask(){
   const N=1024;if(!this.mask){const cv=document.createElement('canvas');cv.width=cv.height=N;this.mask=new T.CanvasTexture(cv);this.mask.colorSpace=T.NoColorSpace;}
@@ -938,16 +1038,16 @@ void main(){float edge=pow(abs(dot(normalize(vN),normalize(vV))),2.5);
    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
    // continuous world: which region's floor is worked out per vertex (it changes over tens of metres), not per pixel
    if(MUNDO)sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
-uniform vec4 uZ[4];uniform float uZN;uniform vec2 uOrigin;varying vec3 vZone;`).replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
-{vec2 q=(modelMatrix*vec4(transformed,1.)).xz+uOrigin;float fo=0.,de=0.,ws=0.,dF=1e4;
- for(int i=0;i<4;i++){if(float(i)>=uZN)break;vec4 z=uZ[i];float d=length(q-z.xy),x=d/60.;x*=x;float w=1./(1.+x*x);fo+=w*z.z;de+=w*z.w;ws+=w;if(z.z>.5)dF=min(dF,d);}
- vZone=vec3(fo/ws,de/ws,dF);}`);
+uniform vec4 uZ[4],uZW[4];uniform float uZN;uniform vec2 uOrigin;varying vec3 vZone,vWx;`).replace('#include <worldpos_vertex>',`#include <worldpos_vertex>
+{vec2 q=(modelMatrix*vec4(transformed,1.)).xz+uOrigin;float fo=0.,de=0.,ws=0.,dF=1e4;vec3 wx=vec3(0.);
+ for(int i=0;i<4;i++){if(float(i)>=uZN)break;vec4 z=uZ[i];float d=length(q-z.xy),x=d/60.;x*=x;float w=1./(1.+x*x);fo+=w*z.z;de+=w*z.w;wx+=w*uZW[i].xyz;ws+=w;if(z.z>.5)dF=min(dF,d);}
+ vZone=vec3(fo/ws,de/ws,dF);vWx=wx/ws;}`);
    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
 varying vec3 vWP;uniform sampler2D uMask;uniform vec4 uZ[4];uniform float uZN;uniform vec2 uOrigin;uniform vec3 uMaskBox;
 #ifdef WORLD
 // world coordinates run to hundreds of metres: value noise read from a 256x256 table of random values (one filtered
 // read; exact, where a sin hash makes blocks and a float hash seams, and far cheaper than an integer hash on a weak GPU)
-uniform sampler2D uNoise;varying vec3 vZone;uniform float uWet,uPool,uRainK,uGT;
+uniform sampler2D uNoise;varying vec3 vZone,vWx;uniform float uWet,uGT;
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uNoise,(i+f+.5)/256.).r;}
 #else
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -1027,14 +1127,14 @@ float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<
  // rain: the ground darkens as it soaks, and puddles gather in the hollows of the flat ground, sooner on the trodden
  // earth than in the grass (World.puddleAt works this out the same way, for the splashes)
  if(uWet>0.){
-  float soak=uWet*(1.-de);wetR=soak;
+  float soak=vWx.x*(1.-de);wetR=soak;
   col*=1.-soak*(.2+.18*dirtA);
-  float pf=vn(wp*.13+vec2(31.,7.))*.65+vn(wp*.41+vec2(3.,17.))*.35,lim=mix(.86,.68,dirtA),th=mix(1.02,lim,uPool);
+  float pf=vn(wp*.13+vec2(31.,7.))*.65+vn(wp*.41+vec2(3.,17.))*.35,lim=mix(.86,.68,dirtA),th=mix(1.02,lim,vWx.y);
   pud=smoothstep(th,th+.03,pf)*smoothstep(.985,.998,up)*(1.-smoothstep(.02,.25,hy))*(1.-de);
   if(pud>0.){
    // rings where the drops fall in: one drop a cell, at its own pace
    vec2 c=wp*1.6,ci=floor(c),rr=h22(ci);float ph=fract(uGT*(.9+rr.y*.6)+rr.x),d=length(fract(c)-.25-rr*.5);
-   float ring=(1.-smoothstep(0.,.05,abs(d-ph*.35)))*(1.-ph)*uRainK;
+   float ring=(1.-smoothstep(0.,.05,abs(d-ph*.35)))*(1.-ph)*vWx.z;
    col=mix(col,lin(vec3(.3,.34,.35)),pud*.85)+ring*pud*.1;
   }
  }
@@ -1348,8 +1448,8 @@ float cells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;for(int y=-1;y<
   for(const s of this.portalMats)s.uniforms.uT.value+=dt;
   for(const looks of this.zones?[...this.zones.values()].map(z=>z.portalLook):[this.portalLook])for(const p of looks.values()){if(p.shown!==p.want){p.shown=p.want>p.shown?Math.min(p.want,p.shown+dt/1.5):Math.max(p.want,p.shown-dt/.6);this.portalPose(p);}if(p.g.visible){p.shards.rotation.y+=dt*.6;p.shards.position.y=Math.sin(t*1.4)*.12;}}
   if(this.zones&&this.origin){
-   this.weather(dt,focus);
-   const w=this.weights(focus),k=w.k<=.1?0:w.k>=.9?1:((w.k-.1)/.8)**2*(3-2*(w.k-.1)/.8),o=this.wx.rain,way=!!w.other&&k>0;
+   this.weather(dt,focus);if(this.barriers.size)this.stepBarriers(dt);
+   const w=this.weights(focus),k=w.k<=.1?0:w.k>=.9?1:((w.k-.1)/.8)**2*(3-2*(w.k-.1)/.8),o=this.wxHere.rain,way=!!w.other&&k>0;
    if(way||o>0){this.blendLook(lookOf(this.biome),way?lookOf(w.other!):lookOf(this.biome),way?k:0);if(o>0)this.overcast(o);this.blended=true;}
    else if(this.blended){this.blendLook(lookOf(this.biome),lookOf(this.biome),0);this.blended=false;}
   }

@@ -1,4 +1,4 @@
-# Mundo contínuo (proposta de 11/12/2026; fase 0 aprovada no sentido, fase 1 feita em 12/12, aguarda avaliação)
+# Mundo contínuo (proposta de 11/12/2026; fases 0 e 1 aprovadas, fase 2 feita em 13/12, aguarda avaliação)
 
 Pedido do usuário: cada região parece "um círculo fechado, como um ringue". Ele quer a sensação de continuidade do World of Warcraft e escolheu **mundo contínuo, sem portais**.
 
@@ -38,7 +38,14 @@ Pedido do usuário: cada região parece "um círculo fechado, como um ringue". E
   - Chão em blocos de 60 m numa grade fixa, cada um com o seu pedaço da máscara, montados e largados com as zonas. É o que deixa o mundo crescer para as 11 regiões.
   - Sem travadas de vários segundos: shaders compilados para o jeito como o quadro é desenhado, em segundo plano, antes da troca de qualidade e antes de mostrar uma zona.
   - Teste de carga com 3 zonas: `&zonas=camp,domain,dunes`. O Siroco ali ainda é o antigo.
-- **Chuva (13/12, pedido do usuário):** chove de vez em quando no mundo (não no Siroco). O chão molha, as poças enchem e secam, e pisar numa poça respinga. `?chuva` começa chovendo. Detalhes em [PLAN.md](PLAN.md).
+- **Fase 1 aprovada em 13/12.**
+- **Chuva (13/12, pedido do usuário), aprovada:** "aprovadissimo ficou mto bom". O chão molha, as poças enchem e secam, e pisar numa poça respinga. `?chuva` começa chovendo.
+- **Clima por região (13/12, pedido na aprovação da chuva):** cada região tem o próprio tempo (`CLIMATE` em `world.ts`). Acampamento às vezes, Profundezas sempre (garoa a toró), Siroco, Fratura e Caldeira nunca. A chuva chega ao longo da trilha.
+- **Fase 2 feita em 13/12** ("segue pro proximo"). Detalhes em [PLAN.md](PLAN.md).
+  - Trilha para região fechada com barreira de energia da expedição. Ela mostra o que a abre e se apaga quando o chefe cai.
+  - Atlas com as trilhas reais, a barreira e a seta do herói.
+  - Feixes dos objetivos das vizinhas carregadas visíveis da trilha.
+  - Chegada: o personagem reaparece onde estava no mundo.
 - **Limites conhecidos:**
   - As criaturas só existem na zona atual: as da vizinha aparecem ao cruzar.
   - A música, o ar e o mapa de ambiente trocam no cruzamento. A música troca com fade de 1,5 s.
@@ -56,4 +63,4 @@ Pedido do usuário: cada região parece "um círculo fechado, como um ringue". E
 ## Decisões em aberto
 - Ordem das zonas no mapa: **decidido, segue o Atlas atual** (11/12).
 - Tamanho das zonas: manter os 80 m andáveis ou crescer junto com a mudança.
-- O que fecha cada passagem até o chefe cair.
+- O que fecha cada passagem até o chefe cair: **por enquanto, a barreira de energia da expedição em todas** (fase 2). Pode variar por região na fase 4 (ponte caída, tempestade de areia).
